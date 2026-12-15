@@ -21,6 +21,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 #[derive(Parser)]
 #[command(
+    name = "pst-pst-pst",
     version,
     about = "Read, search and export mail from Unicode Outlook PST archives"
 )]

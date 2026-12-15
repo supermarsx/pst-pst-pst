@@ -51,3 +51,13 @@ fn unsupported_archive_is_an_error_not_fake_mail() {
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).contains("OST and MSG are not read"));
 }
+
+#[test]
+fn cli_reports_the_public_executable_version() {
+    let output = run(&["--version"]);
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        format!("pst-pst-pst {}", env!("CARGO_PKG_VERSION"))
+    );
+}
