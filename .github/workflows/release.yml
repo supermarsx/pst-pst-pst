@@ -1,0 +1,105 @@
+name: PST Auto Release
+
+on:
+  workflow_run:
+    workflows: ['PST CI']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: write
+
+# Do not cancel a publisher once it has created a draft.
+concurrency:
+  group: pst-release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      CI_RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Check current main and release intent
+        id: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" != "$SOURCE_SHA" ]; then
+            echo "CI result superseded by $head."
+            exit 0
+          fi
+          message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SOURCE_SHA" --jq .commit.message)
+          if printf '%s\n' "$message" | grep -Fq '[skip release]'; then
+            echo "Release skipped by commit message."
+            exit 0
+          fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.candidate.outputs.eligible == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: steps.candidate.outputs.eligible == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: pst-native-*
+          path: release-dist
+          merge-multiple: true
+      - name: Verify native archives and prepare checksums
+        if: steps.candidate.outputs.eligible == 'true'
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=$(python3 scripts/package_release.py verify)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Stage and publish one early preview for this version
+        if: steps.candidate.outputs.eligible == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" != "$SOURCE_SHA" ]; then
+            echo "CI result superseded before draft creation."
+            exit 0
+          fi
+          # Never replace an existing release or a pre-existing tag. Query APIs
+          # with hard failures distinct from 'not found'.
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$TAG" <<< "$releases"; then
+            echo "$TAG already has a release or draft; leaving it untouched."
+            exit 0
+          fi
+          if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG already exists; leaving it untouched."
+            exit 0
+          else
+            code=$?
+            test "$code" -eq 2
+          fi
+          gh release create "$TAG" release-dist/pst-pst-pst-v* release-dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --prerelease \
+            --title "PST PST PST $TAG early preview" \
+            --notes "Early preview, not production-ready. Installer-free archives were built and smoke-tested in PST CI run $CI_RUN_ID. Full mailbox parser and export compatibility are not certified."
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" != "$SOURCE_SHA" ]; then
+            echo "::warning::main changed during upload; discarding this run’s unpublished draft."
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+            exit 0
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease

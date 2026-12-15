@@ -6,6 +6,5 @@
 /.cargo/registry
 /.DS_Store
 /Thumbs.db
-
-# Keep lockfiles per-environment and optional by convention if preferred
-/Cargo.lock
+/release-dist/
+__pycache__/

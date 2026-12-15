@@ -134,15 +134,9 @@ pub enum ExportStage {
 /// Result for an exported unit.
 #[derive(Debug, Clone)]
 pub enum ExportItemOutcome {
-    Exported {
-        bytes: u64,
-    },
-    Skipped {
-        reason: String,
-    },
-    Failed {
-        reason: String,
-    },
+    Exported { bytes: u64 },
+    Skipped { reason: String },
+    Failed { reason: String },
 }
 
 /// Event bus payload for async-like progress sinks.
@@ -260,7 +254,8 @@ impl ExportProgressHandle {
             ExportProgressEvent::Completed { .. } | ExportProgressEvent::Failed { .. } => {
                 self.closed.store(true, Ordering::Release);
             }
-            ExportProgressEvent::Progress { .. } | ExportProgressEvent::CheckpointPersisted { .. } => {}
+            ExportProgressEvent::Progress { .. }
+            | ExportProgressEvent::CheckpointPersisted { .. } => {}
         }
 
         if let Some(sender) = &self.sender {
@@ -332,27 +327,24 @@ pub struct InMemoryCheckpointStore {
 
 impl CheckpointStore for InMemoryCheckpointStore {
     fn load(&self, manifest_id: &str) -> ExportResult<Option<ExportCheckpoint>> {
-        let lock = self
-            .inner
-            .lock()
-            .map_err(|err| ExportError::invalid_input(format!("checkpoint lock poisoned: {err}")))?;
+        let lock = self.inner.lock().map_err(|err| {
+            ExportError::invalid_input(format!("checkpoint lock poisoned: {err}"))
+        })?;
         Ok(lock.get(manifest_id).cloned())
     }
 
     fn save(&self, checkpoint: &ExportCheckpoint) -> ExportResult<()> {
-        let mut lock = self
-            .inner
-            .lock()
-            .map_err(|err| ExportError::invalid_input(format!("checkpoint lock poisoned: {err}")))?;
+        let mut lock = self.inner.lock().map_err(|err| {
+            ExportError::invalid_input(format!("checkpoint lock poisoned: {err}"))
+        })?;
         lock.insert(checkpoint.manifest_id.clone(), checkpoint.clone());
         Ok(())
     }
 
     fn clear(&self, manifest_id: &str) -> ExportResult<()> {
-        let mut lock = self
-            .inner
-            .lock()
-            .map_err(|err| ExportError::invalid_input(format!("checkpoint lock poisoned: {err}")))?;
+        let mut lock = self.inner.lock().map_err(|err| {
+            ExportError::invalid_input(format!("checkpoint lock poisoned: {err}"))
+        })?;
         lock.remove(manifest_id);
         Ok(())
     }
@@ -511,8 +503,7 @@ impl MockExportEngine {
             checkpoint_path: config.checkpoint_path.clone(),
             final_checkpoint: Some(checkpoint.clone()),
             completed,
-                core_summary: Some(pst_pst_pst_core::ExportResult {
-                mailbox_id: config.mailbox_id.unwrap_or_else(MailboxId::new),
+            core_summary: Some(pst_pst_pst_core::ExportResult {
                 requested: checkpoint.requested,
                 exported: checkpoint.exported,
                 skipped: checkpoint.skipped,

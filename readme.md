@@ -1,5 +1,11 @@
 # pst-pst-pst
 
+[![PST CI](https://img.shields.io/github/actions/workflow/status/supermarsx/pst-pst-pst/ci.yml?branch=main&style=flat-square)](https://github.com/supermarsx/pst-pst-pst/actions/workflows/ci.yml)
+
+> **Early preview.** The current PST/OST/MSG backends generate sample records and the export engine
+> is a mock. Do not rely on this build for recoveries, migrations, compliance, or real mailbox exports.
+> The sections below describe the intended command surface, not certified format compatibility.
+
 `pst-pst-pst` is a high-performance, cross-platform, **native Rust** toolkit for reading, searching, validating, exporting, and automating workflows over Outlook container formats (`.pst`, `.ost`, `.msg`).
 
 The project ships a terminal-first CLI and a native terminal UI surface built on the same contracts so every operation can move between interactive and scripted workflows without semantic drift.
@@ -118,13 +124,13 @@ Search-related outputs include provenance fields such as `source_mode`, `match_s
 
 ### Prereqs
 
-- Rust toolchain (MSRV 1.70+)
+- Rust 1.89 or later (minimum required by the locked dependencies)
 - Git
 
 ### Build and run
 
 ```bash
-cargo build --workspace --release
+cargo build --locked --workspace --release
 cargo run --package pst-pst-pst-cli -- --help
 cargo run --package pst-pst-pst-cli -- --jobs 8 info ./Mailbox.pst
 ```
@@ -132,7 +138,7 @@ cargo run --package pst-pst-pst-cli -- --jobs 8 info ./Mailbox.pst
 ### Install
 
 ```bash
-cargo install --path . --bin pst-pst-pst
+cargo install --locked --path crates/cli --bin pst-pst-pst
 ```
 
 ## Example workflows
@@ -181,6 +187,18 @@ This project avoids foreign parser runtimes to keep build and deployment predict
 - No container writes unless an export command is explicit.
 - Export output writes are sanitized and scoped to destination roots.
 - Structured errors are typed by domain class (IO, parse, index, export, etc.).
+
+## CI and preview releases
+
+The [CI workflow](https://github.com/supermarsx/pst-pst-pst/actions/workflows/ci.yml) checks formatting,
+Clippy, and tests, then builds and smoke-tests portable CLI archives natively on x64 and ARM64
+for Linux, macOS, and Windows. Each successful run retains its archives in Actions.
+
+The [release workflow](https://github.com/supermarsx/pst-pst-pst/actions/workflows/release.yml)
+can publish one GitHub prerelease per workspace version after all six package jobs pass on the
+current tip of `main`. It validates the archive set and publishes `SHA256SUMS.txt`. A commit
+marked `[skip release]` still builds but skips publication. To prepare the next preview, increase
+`workspace.package.version` in `Cargo.toml` and refresh `Cargo.lock`. Builds are unsigned.
 
 ## Project documents
 

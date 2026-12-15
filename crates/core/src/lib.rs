@@ -7,14 +7,18 @@ use chrono::{DateTime, Utc};
 use thiserror::Error;
 use uuid::Uuid;
 
-use std::{fmt, path::{Path, PathBuf}, str::FromStr};
+use std::{
+    fmt,
+    path::{Path, PathBuf},
+    str::FromStr,
+};
 
 pub type CoreResult<T> = std::result::Result<T, CoreError>;
 
 macro_rules! define_id_type {
     ($name:ident) => {
         #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-        #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+        #[derive(Debug, Clone, Copy, Eq, PartialEq, Ord, PartialOrd, Hash)]
         pub struct $name(Uuid);
 
         impl $name {
@@ -163,6 +167,12 @@ impl CoreError {
             location: None,
             message: message.into(),
             details: None,
+        }
+    }
+
+    pub fn unsupported(message: impl Into<String>) -> Self {
+        Self::Unsupported {
+            message: message.into(),
         }
     }
 
@@ -330,7 +340,7 @@ pub struct MessageBodyRef {
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MessageProperty {
     pub name: String,
     pub value: PropertyValue,
@@ -367,7 +377,7 @@ pub struct Attachment {
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Message {
     pub id: MessageId,
     pub folder_id: FolderId,
@@ -416,7 +426,7 @@ pub enum ParsedItemId {
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseEvent {
     pub id: ParseEventId,
     pub location: Option<ParsedItemId>,
@@ -469,7 +479,9 @@ impl FromStr for SearchMode {
             "full" => Ok(Self::Full),
             "indexed" => Ok(Self::Indexed),
             "hybrid" => Ok(Self::Hybrid),
-            _ => Err(CoreError::invalid_input(format!("unsupported search mode: {value}"))),
+            _ => Err(CoreError::invalid_input(format!(
+                "unsupported search mode: {value}"
+            ))),
         }
     }
 }
@@ -590,7 +602,9 @@ impl FromStr for OutputFormat {
             "json" => Ok(Self::Json),
             "jsonl" => Ok(Self::Jsonl),
             "ndjson" => Ok(Self::Ndjson),
-            _ => Err(CoreError::invalid_input(format!("unsupported output format: {value}"))),
+            _ => Err(CoreError::invalid_input(format!(
+                "unsupported output format: {value}"
+            ))),
         }
     }
 }
@@ -602,7 +616,7 @@ impl fmt::Display for OutputFormat {
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum FilterField {
     Subject,
     Sender,
@@ -654,7 +668,7 @@ pub enum FilterValue {
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FilterPredicate {
     pub field: FilterField,
     pub op: FilterOperator,
@@ -927,7 +941,9 @@ impl SharedCommandOptions {
         }
         if let Some(sort) = &self.sort {
             if sort.trim().is_empty() {
-                return Err(CoreError::invalid_input("sort expression must not be empty"));
+                return Err(CoreError::invalid_input(
+                    "sort expression must not be empty",
+                ));
             }
         }
         Ok(())
@@ -1131,7 +1147,9 @@ impl Command {
                 }
                 if let Some(max) = command.max_results {
                     if max == 0 {
-                        return Err(CoreError::invalid_input("max_results must be greater than zero"));
+                        return Err(CoreError::invalid_input(
+                            "max_results must be greater than zero",
+                        ));
                     }
                 }
                 Ok(())
@@ -1284,11 +1302,7 @@ pub trait CommandExecutor {
         Err(CoreError::unsupported("watch command not implemented"))
     }
 
-    fn execute_ui(
-        &self,
-        _command: &UiCommand,
-        _ctx: &ExecutionContext,
-    ) -> CoreResult<UiResult> {
+    fn execute_ui(&self, _command: &UiCommand, _ctx: &ExecutionContext) -> CoreResult<UiResult> {
         Err(CoreError::unsupported("ui command not implemented"))
     }
 }
@@ -1301,11 +1315,15 @@ pub fn execute_command<E: CommandExecutor>(
     let payload = match command {
         Command::Info(cmd) => CommandPayload::Mailbox(executor.execute_info(cmd, context)?),
         Command::Folders(cmd) => CommandPayload::Folders(executor.execute_folders(cmd, context)?),
-        Command::Messages(cmd) => CommandPayload::Messages(executor.execute_messages(cmd, context)?),
+        Command::Messages(cmd) => {
+            CommandPayload::Messages(executor.execute_messages(cmd, context)?)
+        }
         Command::Search(cmd) => CommandPayload::Search(executor.execute_search(cmd, context)?),
         Command::Extract(cmd) => CommandPayload::Export(executor.execute_extract(cmd, context)?),
         Command::Export(cmd) => CommandPayload::Export(executor.execute_export(cmd, context)?),
-        Command::Validate(cmd) => CommandPayload::Validation(executor.execute_validate(cmd, context)?),
+        Command::Validate(cmd) => {
+            CommandPayload::Validation(executor.execute_validate(cmd, context)?)
+        }
         Command::Index(cmd) => CommandPayload::Index(executor.execute_index(cmd, context)?),
         Command::Watch(cmd) => CommandPayload::Watch(executor.execute_watch(cmd, context)?),
         Command::Ui(cmd) => CommandPayload::Ui(executor.execute_ui(cmd, context)?),

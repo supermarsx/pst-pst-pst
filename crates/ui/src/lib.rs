@@ -114,7 +114,12 @@ impl UiCommand {
     pub fn parse(input: &str) -> Self {
         let trimmed = input.trim();
         let mut parts = trimmed.split_whitespace();
-        let kind = match parts.next().unwrap_or_default().to_ascii_lowercase().as_str() {
+        let kind = match parts
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
             "help" | "h" | "?" => UiCommandKind::Help,
             "info" => UiCommandKind::Info,
             "folders" => UiCommandKind::Folders,
@@ -142,10 +147,7 @@ impl UiCommand {
 #[derive(Debug, Clone)]
 pub enum UiEvent {
     /// Terminal session started.
-    Started {
-        command_id: u64,
-        command: UiCommand,
-    },
+    Started { command_id: u64, command: UiCommand },
     /// Command produced a progress message.
     Progress {
         command_id: u64,
@@ -154,20 +156,14 @@ pub enum UiEvent {
         total: Option<u64>,
     },
     /// Command output payload is ready.
-    Output {
-        command_id: u64,
-        payload: UiPayload,
-    },
+    Output { command_id: u64, payload: UiPayload },
     /// Command finished successfully.
     Completed {
         command_id: u64,
         message: Option<String>,
     },
     /// Command encountered an error.
-    Failed {
-        command_id: u64,
-        message: String,
-    },
+    Failed { command_id: u64, message: String },
     /// Terminal requested to stop.
     Exit {
         command_id: u64,
@@ -351,10 +347,17 @@ impl TerminalRenderer {
 
 impl UiRenderer for TerminalRenderer {
     fn render_event(&self, event: &UiEvent, state: &UiState) -> String {
-        let tag = if state.config.deterministic { "det" } else { "nondet" };
+        let tag = if state.config.deterministic {
+            "det"
+        } else {
+            "nondet"
+        };
         match self.output {
             UiOutput::Text => match event {
-                UiEvent::Started { command_id, command } => {
+                UiEvent::Started {
+                    command_id,
+                    command,
+                } => {
                     format!("[{tag}] {command_id}: {:?}", command.kind)
                 }
                 UiEvent::Progress {
@@ -372,7 +375,10 @@ impl UiRenderer for TerminalRenderer {
                 UiEvent::Output {
                     command_id,
                     payload,
-                } => format!("[{tag}] {command_id}: {}", Self::render_payload_text(payload)),
+                } => format!(
+                    "[{tag}] {command_id}: {}",
+                    Self::render_payload_text(payload)
+                ),
                 UiEvent::Completed {
                     command_id,
                     message,
@@ -384,16 +390,16 @@ impl UiRenderer for TerminalRenderer {
                     command_id,
                     message,
                 } => format!("[{tag}] {command_id}: failed: {message}"),
-                UiEvent::Exit {
-                    command_id,
-                    reason,
-                } => format!(
+                UiEvent::Exit { command_id, reason } => format!(
                     "[{tag}] {command_id}: exit {}",
                     reason.as_deref().unwrap_or("requested")
                 ),
             },
             UiOutput::Rich => match event {
-                UiEvent::Started { command_id, command } => {
+                UiEvent::Started {
+                    command_id,
+                    command,
+                } => {
                     format!("▶ [{tag}] #{command_id}: {:?}", command.kind)
                 }
                 UiEvent::Progress {
@@ -411,7 +417,10 @@ impl UiRenderer for TerminalRenderer {
                 UiEvent::Output {
                     command_id,
                     payload,
-                } => format!("⟂ [{tag}] #{command_id}: {}", Self::render_payload_text(payload)),
+                } => format!(
+                    "⟂ [{tag}] #{command_id}: {}",
+                    Self::render_payload_text(payload)
+                ),
                 UiEvent::Completed {
                     command_id,
                     message,
@@ -423,50 +432,46 @@ impl UiRenderer for TerminalRenderer {
                     command_id,
                     message,
                 } => format!("✖ [{tag}] #{command_id}: {message}"),
-                UiEvent::Exit {
-                    command_id,
-                    reason,
-                } => format!(
+                UiEvent::Exit { command_id, reason } => format!(
                     "◂ [{tag}] #{command_id}: {}",
                     reason.as_deref().unwrap_or("exit")
                 ),
             },
-            UiOutput::Jsonl | UiOutput::Ndjson => {
-                match event {
-                    UiEvent::Progress {
-                        command_id,
-                        stage,
-                        done,
-                        total,
-                    } => {
-                        let total = total.map_or_else(|| "null".to_string(), |value| value.to_string());
-                        format!(
+            UiOutput::Jsonl | UiOutput::Ndjson => match event {
+                UiEvent::Progress {
+                    command_id,
+                    stage,
+                    done,
+                    total,
+                } => {
+                    let total = total.map_or_else(|| "null".to_string(), |value| value.to_string());
+                    format!(
                             "{{\"command_id\":{command_id},\"type\":\"progress\",\"stage\":\"{}\",\"done\":{done},\"total\":{total}}}",
                             stage.replace('"', "\\\"")
                         )
-                    }
-                    UiEvent::Output {
-                        command_id,
-                        payload,
-                    } => {
-                        format!(
-                            "{{\"command_id\":{command_id},\"type\":\"output\",\"payload\":\"{}\"}}",
-                            Self::render_payload_text(payload).replace('"', "\\\"")
-                        )
-                    }
-                    _ => format!(
-                        "{{\"command_id\":{},\"type\":\"{:?}\"}}",
-                        match event {
-                            UiEvent::Started { command_id, .. } => *command_id,
-                            UiEvent::Progress { command_id, .. } => *command_id,
-                            UiEvent::Completed { command_id, .. } => *command_id,
-                            UiEvent::Failed { command_id, .. } => *command_id,
-                            UiEvent::Exit { command_id, .. } => *command_id,
-                        },
-                        event_type_name(event)
-                    ),
                 }
-            }
+                UiEvent::Output {
+                    command_id,
+                    payload,
+                } => {
+                    format!(
+                        "{{\"command_id\":{command_id},\"type\":\"output\",\"payload\":\"{}\"}}",
+                        Self::render_payload_text(payload).replace('"', "\\\"")
+                    )
+                }
+                _ => format!(
+                    "{{\"command_id\":{},\"type\":\"{:?}\"}}",
+                    match event {
+                        UiEvent::Started { command_id, .. } => *command_id,
+                        UiEvent::Progress { command_id, .. }
+                        | UiEvent::Output { command_id, .. } => *command_id,
+                        UiEvent::Completed { command_id, .. } => *command_id,
+                        UiEvent::Failed { command_id, .. } => *command_id,
+                        UiEvent::Exit { command_id, .. } => *command_id,
+                    },
+                    event_type_name(event)
+                ),
+            },
         }
     }
 }
@@ -615,7 +620,11 @@ pub struct NullCommandBus;
 impl UiCommandBus for NullCommandBus {
     type Error = UiError;
 
-    fn execute(&mut self, _state: &UiState, command: &UiCommand) -> Result<UiCommandResult, Self::Error> {
+    fn execute(
+        &mut self,
+        _state: &UiState,
+        command: &UiCommand,
+    ) -> Result<UiCommandResult, Self::Error> {
         Ok(UiCommandResult {
             command_id: 0,
             exit: matches!(command.kind, UiCommandKind::Quit),

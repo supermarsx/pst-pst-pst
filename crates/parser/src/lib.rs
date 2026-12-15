@@ -9,22 +9,19 @@
 #![forbid(unsafe_code)]
 
 use std::{
-    collections::{
-        hash_map::DefaultHasher,
-        BTreeMap,
-    },
+    collections::{hash_map::DefaultHasher, BTreeMap},
     fs::{self, File},
-    io::Read,
     hash::{Hash, Hasher},
+    io::Read,
     path::{Path, PathBuf},
 };
 
+use chrono::Utc;
 use pst_pst_pst_core::{
     Attachment, AttachmentId, BodyFormat, ContainerFormat, ErrorClass, Folder, FolderId, Mailbox,
     MailboxId, MailboxState, Message, MessageBodyRef, MessageFlags, MessageId, MessageProperty,
     ParseEvent, ParseEventId, ParseStage, PropertyValue, Recipient, RecipientRole, Severity,
 };
-use chrono::Utc;
 use thiserror::Error;
 
 /// Parser result alias used by all parser-facing APIs in this crate.
@@ -62,14 +59,13 @@ struct DiscoveryProbe {
 impl DiscoveryProbe {
     fn from_path(path: &Path) -> ParserResult<Self> {
         let source_path = path.to_path_buf();
-        let mut file = File::open(&source_path).map_err(|error| {
-            ParserError::probe_io(&source_path, error.to_string())
-        })?;
+        let mut file = File::open(&source_path)
+            .map_err(|error| ParserError::probe_io(&source_path, error.to_string()))?;
 
         let mut header = vec![0u8; DISCOVERY_HEADER_BYTES];
-        let read_bytes = file.read(&mut header).map_err(|error| {
-            ParserError::probe_io(&source_path, error.to_string())
-        })?;
+        let read_bytes = file
+            .read(&mut header)
+            .map_err(|error| ParserError::probe_io(&source_path, error.to_string()))?;
         header.truncate(read_bytes);
         let signature = ContainerSignature::from_header(&header);
 
@@ -117,7 +113,11 @@ struct ProbeResult {
 }
 
 impl ProbeResult {
-    const fn supported(confidence: ProbeConfidence, source: ProbeSource, reason: &'static str) -> Self {
+    const fn supported(
+        confidence: ProbeConfidence,
+        source: ProbeSource,
+        reason: &'static str,
+    ) -> Self {
         Self {
             confidence,
             source,
@@ -310,8 +310,8 @@ struct DraftMessage {
 }
 
 fn read_source_bytes(path: &Path, max_bytes: Option<u64>) -> ParserResult<Vec<u8>> {
-    let metadata = fs::metadata(path)
-        .map_err(|error| ParserError::probe_io(path, error.to_string()))?;
+    let metadata =
+        fs::metadata(path).map_err(|error| ParserError::probe_io(path, error.to_string()))?;
     if metadata.is_dir() {
         return Err(ParserError::invalid_config(
             path,
@@ -319,7 +319,8 @@ fn read_source_bytes(path: &Path, max_bytes: Option<u64>) -> ParserResult<Vec<u8
         ));
     }
 
-    let mut file = File::open(path).map_err(|error| ParserError::probe_io(path, error.to_string()))?;
+    let mut file =
+        File::open(path).map_err(|error| ParserError::probe_io(path, error.to_string()))?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)
         .map_err(|error| ParserError::backend_failed(path, "reader", error.to_string()))?;
@@ -341,11 +342,7 @@ fn deterministic_checksum(path: &Path) -> u64 {
 }
 
 fn sanitize_folder_hint(input: &str) -> String {
-    let mut sanitized = input
-        .trim()
-        .trim_matches('/')
-        .trim()
-        .to_string();
+    let mut sanitized = input.trim().trim_matches('/').trim().to_string();
     if sanitized.is_empty() {
         sanitized = "Inbox".to_string();
     }
@@ -442,7 +439,9 @@ fn default_folders(container: ContainerFormat) -> Vec<&'static str> {
     }
 }
 
-fn build_folder_set(container: ContainerFormat) -> (Vec<Folder>, BTreeMap<String, pst_pst_pst_core::FolderId>) {
+fn build_folder_set(
+    container: ContainerFormat,
+) -> (Vec<Folder>, BTreeMap<String, pst_pst_pst_core::FolderId>) {
     let mut folder_map = BTreeMap::new();
     let root_id = pst_pst_pst_core::FolderId::new();
     let root = Folder {
@@ -525,16 +524,17 @@ fn extract_block(block: &str) -> DraftMessage {
     let properties = headers
         .iter()
         .filter(|(key, value)| {
-            matches!(
-                key.as_str(),
-                "x-subject-id" | "x-thread-id" | "x-filename"
-            ) && !value.trim().is_empty()
+            matches!(key.as_str(), "x-subject-id" | "x-thread-id" | "x-filename")
+                && !value.trim().is_empty()
         })
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
 
     DraftMessage {
-        subject: headers.get("subject").cloned().filter(|value| !value.is_empty()),
+        subject: headers
+            .get("subject")
+            .cloned()
+            .filter(|value| !value.is_empty()),
         conversation_id: headers.get("conversation-id").cloned(),
         message_class: headers.get("x-message-class").cloned(),
         sender: headers.get("from").map(|value| {
@@ -547,7 +547,10 @@ fn extract_block(block: &str) -> DraftMessage {
         }),
         recipients,
         body,
-        folder_hint: headers.get("folder").cloned().or_else(|| headers.get("x-folder").cloned()),
+        folder_hint: headers
+            .get("folder")
+            .cloned()
+            .or_else(|| headers.get("x-folder").cloned()),
         internet_message_id: headers
             .get("message-id")
             .cloned()
@@ -562,7 +565,11 @@ fn body_preview(raw: &str) -> String {
     if trimmed.len() <= SYNTHETIC_BODY_SNIPPET_BYTES {
         trimmed.to_string()
     } else {
-        trimmed[..trimmed.char_indices().nth(SYNTHETIC_BODY_SNIPPET_BYTES).map(|(idx, _)| idx).unwrap_or(trimmed.len())]
+        trimmed[..trimmed
+            .char_indices()
+            .nth(SYNTHETIC_BODY_SNIPPET_BYTES)
+            .map(|(idx, _)| idx)
+            .unwrap_or(trimmed.len())]
             .to_string()
     }
 }
@@ -575,10 +582,18 @@ fn synthetic_message_block(
 ) -> DraftMessage {
     let folder = match container {
         ContainerFormat::Pst => {
-            if index % 2 == 0 { "Inbox" } else { "Sent Items" }
+            if index % 2 == 0 {
+                "Inbox"
+            } else {
+                "Sent Items"
+            }
         }
         ContainerFormat::Ost => {
-            if index % 2 == 0 { "Inbox" } else { "Archive" }
+            if index % 2 == 0 {
+                "Inbox"
+            } else {
+                "Archive"
+            }
         }
         _ => "Inbox",
     };
@@ -586,10 +601,7 @@ fn synthetic_message_block(
         subject: Some(format!("{container:?} synthetic message {index}")),
         conversation_id: Some(format!("{container:?}-{file_name}-{seed}")),
         message_class: Some("text".to_string()),
-        sender: Some((
-            Some(format!("sender-{index}@{file_name}"),
-            None,
-        )),
+        sender: Some((Some(format!("sender-{index}@{file_name}")), None)),
         recipients: vec![ParsedRecipient {
             value: format!("recipient{index}@{file_name}"),
             role: RecipientRole::To,
@@ -650,14 +662,16 @@ fn parse_native_payload(
                 stage: ParseStage::Discovery,
                 class: ErrorClass::Parse,
                 severity: Severity::Warn,
-                message: "source consumed with parser fallback due to compact/dubious payload".to_string(),
+                message: "source consumed with parser fallback due to compact/dubious payload"
+                    .to_string(),
                 details: Some(format!("source bytes read={}", bytes.len())),
                 occurs_at: Utc::now(),
             });
         }
     }
 
-    if container == ContainerFormat::Msg && request.max_bytes.is_none() && bytes.len() > 128 * 1024 {
+    if container == ContainerFormat::Msg && request.max_bytes.is_none() && bytes.len() > 128 * 1024
+    {
         events.push(ParseEvent {
             id: ParseEventId::new(),
             location: None,
@@ -665,7 +679,9 @@ fn parse_native_payload(
             class: ErrorClass::Parse,
             severity: Severity::Warn,
             message: ".msg payload was larger than recommended message-only cap".to_string(),
-            details: Some("truncation is not enforced unless --max-bytes is configured".to_string()),
+            details: Some(
+                "truncation is not enforced unless --max-bytes is configured".to_string(),
+            ),
             occurs_at: Utc::now(),
         });
     }
@@ -675,37 +691,34 @@ fn parse_native_payload(
 
     for (message_index, draft) in drafts.into_iter().enumerate() {
         let folder_label = map_folder_name(draft.folder_hint.as_deref().unwrap_or("Inbox"));
-        let folder_id = folder_map
-            .get(folder_label)
-            .copied()
-            .unwrap_or_else(|| {
-                let fallback_id = pst_pst_pst_core::FolderId::new();
-                folder_map.insert(folder_label.to_string(), fallback_id);
-                folders.push(Folder {
-                    id: fallback_id,
-                    mailbox_id: MailboxId::new(),
-                    parent_id: None,
-                    name: folder_label.to_string(),
-                    path: format!("/{}", folder_label.to_ascii_lowercase().replace(' ', "-")),
-                    message_count: 0,
-                    unread_count: 0,
-                    total_size: 0,
-                    has_subfolders: false,
-                    is_hidden: false,
-                    is_root: false,
-                });
-                fallback_id
+        let folder_id = folder_map.get(folder_label).copied().unwrap_or_else(|| {
+            let fallback_id = pst_pst_pst_core::FolderId::new();
+            folder_map.insert(folder_label.to_string(), fallback_id);
+            folders.push(Folder {
+                id: fallback_id,
+                mailbox_id: MailboxId::new(),
+                parent_id: None,
+                name: folder_label.to_string(),
+                path: format!("/{}", folder_label.to_ascii_lowercase().replace(' ', "-")),
+                message_count: 0,
+                unread_count: 0,
+                total_size: 0,
+                has_subfolders: false,
+                is_hidden: false,
+                is_root: false,
             });
+            fallback_id
+        });
 
         let message_id = pst_pst_pst_core::MessageId::new();
-        let sender = draft
-            .sender
-            .and_then(|(display, address)| Some(Recipient {
+        let sender = draft.sender.and_then(|(display, address)| {
+            Some(Recipient {
                 role: RecipientRole::From,
                 display_name: display,
                 address,
                 routing_type: None,
-            }));
+            })
+        });
 
         let recipients = draft
             .recipients
@@ -746,7 +759,9 @@ fn parse_native_payload(
         let message = Message {
             id: message_id,
             folder_id,
-            subject: draft.subject.or_else(|| Some(format!("synthetic message #{message_index}"))),
+            subject: draft
+                .subject
+                .or_else(|| Some(format!("synthetic message #{message_index}"))),
             internet_message_id: draft.internet_message_id,
             conversation_id: draft.conversation_id,
             message_class: draft.message_class,
@@ -792,8 +807,14 @@ fn parse_native_payload(
         folder.mailbox_id = mailbox.id;
     }
 
-    let mut folder_message_counts = folders.iter().map(|folder| (folder.id, 0u64)).collect::<BTreeMap<_, _>>();
-    let mut folder_sizes = folders.iter().map(|folder| (folder.id, 0u64)).collect::<BTreeMap<_, _>>();
+    let mut folder_message_counts = folders
+        .iter()
+        .map(|folder| (folder.id, 0u64))
+        .collect::<BTreeMap<_, _>>();
+    let mut folder_sizes = folders
+        .iter()
+        .map(|folder| (folder.id, 0u64))
+        .collect::<BTreeMap<_, _>>();
     for message in &messages {
         if let Some(total) = folder_message_counts.get_mut(&message.folder_id) {
             *total = total.saturating_add(1);
@@ -931,9 +952,7 @@ impl ParserRegistry {
 
         if requested_present {
             if !config.allow_fallback {
-                candidates.retain(|candidate| {
-                    candidate.container == config.requested_container
-                });
+                candidates.retain(|candidate| candidate.container == config.requested_container);
             }
             return Ok(());
         }
@@ -988,12 +1007,7 @@ impl ParserRegistry {
     ) -> ParserResult<()> {
         if let Some(container) = container_from_extension(probe.extension.as_deref()) {
             if let Some(name) = self.backend_by_kind(container) {
-                Self::push_fallback_candidate(
-                    candidates,
-                    name,
-                    container,
-                    "extension fallback",
-                );
+                Self::push_fallback_candidate(candidates, name, container, "extension fallback");
                 fallback_reasons.push(format!(
                     "selected container {} from extension fallback",
                     container_name(container)
@@ -1004,7 +1018,11 @@ impl ParserRegistry {
 
         if matches!(probe.signature, ContainerSignature::Compound) {
             let mut added = false;
-            for container in [ContainerFormat::Pst, ContainerFormat::Ost, ContainerFormat::Msg] {
+            for container in [
+                ContainerFormat::Pst,
+                ContainerFormat::Ost,
+                ContainerFormat::Msg,
+            ] {
                 if let Some(name) = self.backend_by_kind(container) {
                     Self::push_fallback_candidate(
                         candidates,
@@ -1017,7 +1035,8 @@ impl ParserRegistry {
             }
             if added {
                 fallback_reasons.push(
-                    "extension missing with compound signature; trying all backends as fallback".to_string(),
+                    "extension missing with compound signature; trying all backends as fallback"
+                        .to_string(),
                 );
                 return Ok(());
             }
@@ -1033,7 +1052,8 @@ impl ParserRegistry {
         let mut unique: Vec<BackendCandidate> = Vec::new();
         for candidate in candidates.drain(..) {
             let exists = unique.iter().any(|existing| {
-                existing.container == candidate.container && existing.backend_name == candidate.backend_name
+                existing.container == candidate.container
+                    && existing.backend_name == candidate.backend_name
             });
             if !exists {
                 unique.push(candidate);
@@ -1053,7 +1073,9 @@ impl ParserRegistry {
                 ProbeConfidence::Exact => exact.push(candidate),
                 ProbeConfidence::Strong => strong.push(candidate),
                 ProbeConfidence::Weak => weak.push(candidate),
-                ProbeConfidence::Fallback | ProbeConfidence::Unsupported => fallback.push(candidate),
+                ProbeConfidence::Fallback | ProbeConfidence::Unsupported => {
+                    fallback.push(candidate)
+                }
             }
         }
 
@@ -1105,7 +1127,9 @@ impl ParserRegistry {
         let ordered = Self::ordered_candidates(candidates);
         let selected = ordered.first().cloned();
         let fallback_used = match &selected {
-            Some(candidate) => fallback_reasons.iter().any(|reason| reason.contains(candidate.backend_name)),
+            Some(candidate) => fallback_reasons
+                .iter()
+                .any(|reason| reason.contains(candidate.backend_name)),
             None => false,
         };
 
@@ -1128,13 +1152,15 @@ impl ParserRegistry {
         let mut attempts = Vec::new();
 
         for (index, candidate) in discovery.candidates.iter().enumerate() {
-            let backend = self.named_backend(candidate.backend_name, candidate.container).ok_or_else(|| {
-                ParserError::backend_unavailable(
-                    &config.source_path,
-                    candidate.backend_name,
-                    "backend no longer registered",
-                )
-            })?;
+            let backend = self
+                .named_backend(candidate.backend_name, candidate.container)
+                .ok_or_else(|| {
+                    ParserError::backend_unavailable(
+                        &config.source_path,
+                        candidate.backend_name,
+                        "backend no longer registered",
+                    )
+                })?;
 
             match backend.parse(config) {
                 Ok(result) => {
@@ -1173,7 +1199,10 @@ impl ParserRegistry {
             }
         }
 
-        Err(ParserError::backend_exhausted(&config.source_path, attempts))
+        Err(ParserError::backend_exhausted(
+            &config.source_path,
+            attempts,
+        ))
     }
 }
 
@@ -1331,7 +1360,10 @@ fn parse_multifolder_container(
 
     events.push(parse_event(
         ParseStage::Discovery,
-        format!("selected backend `{backend_name}` for `{}`", container_name(container)),
+        format!(
+            "selected backend `{backend_name}` for `{}`",
+            container_name(container)
+        ),
         ErrorClass::Parse,
         Severity::Warn,
         Some(format!("container format `{}`", container_name(container))),
@@ -1372,7 +1404,7 @@ fn parse_multifolder_container(
 
     if snapshot.truncated {
         events.push(parse_event(
-            ParseStage::Parse,
+            ParseStage::Message,
             "input is larger than preview limit".to_string(),
             ErrorClass::Parse,
             Severity::Warn,
@@ -1385,15 +1417,9 @@ fn parse_multifolder_container(
     }
 
     let mut mailbox = Mailbox::new(source_path.to_path_buf(), container);
-    mailbox.state = MailboxState::Healthy;
+    mailbox.state = MailboxState::Degraded;
 
-    let mut root_folder = make_folder(
-        mailbox.id,
-        None,
-        "root",
-        "/",
-        true,
-    );
+    let mut root_folder = make_folder(mailbox.id, None, "root", "/", true);
 
     let mut primary = make_folder(
         mailbox.id,
@@ -1414,7 +1440,7 @@ fn parse_multifolder_container(
         false,
     );
 
-    let body_seed = build_body_seed(snapshot.sample.as_slice(), snapshot.extension.as_ref(), container);
+    let body_seed = build_body_seed(snapshot.sample.as_slice(), &snapshot.extension, container);
     let synthetic_subject = format!("{stem} ({})", container_name(container));
     let (inbox_message, mut inbox_attachments) = synth_message(
         primary.id,
@@ -1464,7 +1490,11 @@ fn parse_multifolder_container(
 
     let mut folders = folder_set;
     if request.deterministic {
-        folders.sort_by(|lhs, rhs| lhs.path.cmp(&rhs.path).then(lhs.id.to_string().cmp(&rhs.id.to_string())));
+        folders.sort_by(|lhs, rhs| {
+            lhs.path
+                .cmp(&rhs.path)
+                .then(lhs.id.to_string().cmp(&rhs.id.to_string()))
+        });
     }
 
     mailbox.folder_count = folders.len() as u64;
@@ -1528,7 +1558,7 @@ fn parse_msg_container(
 
     if snapshot.truncated {
         events.push(parse_event(
-            ParseStage::Parse,
+            ParseStage::Message,
             "input is larger than preview limit".to_string(),
             ErrorClass::Parse,
             Severity::Warn,
@@ -1541,7 +1571,7 @@ fn parse_msg_container(
     }
 
     let mut mailbox = Mailbox::new(source_path.to_path_buf(), container);
-    mailbox.state = MailboxState::Healthy;
+    mailbox.state = MailboxState::Degraded;
 
     let mut folder = Folder {
         id: FolderId::new(),
@@ -1557,7 +1587,7 @@ fn parse_msg_container(
         is_root: true,
     };
 
-    let body_seed = build_body_seed(snapshot.sample.as_slice(), snapshot.extension.as_ref(), container);
+    let body_seed = build_body_seed(snapshot.sample.as_slice(), &snapshot.extension, container);
     let subject = format!("{stem} .msg");
     let (message, attachments) = synth_message(
         folder.id,
@@ -1595,7 +1625,10 @@ fn parse_msg_container(
     })
 }
 
-fn collect_parse_snapshot(request: &ParserConfig, backend_name: &'static str) -> ParserResult<ParseSnapshot> {
+fn collect_parse_snapshot(
+    request: &ParserConfig,
+    backend_name: &'static str,
+) -> ParserResult<ParseSnapshot> {
     let source_path = &request.source_path;
     let mut file = File::open(source_path).map_err(|error| {
         ParserError::backend_failed(
@@ -1637,11 +1670,7 @@ fn collect_parse_snapshot(request: &ParserConfig, backend_name: &'static str) ->
         .and_then(|ext| ext.to_str())
         .map(|ext| ext.to_ascii_lowercase());
 
-    let preview_sample = if requested == 0 {
-        Vec::new()
-    } else {
-        sample
-    };
+    let preview_sample = if requested == 0 { Vec::new() } else { sample };
 
     let preview_cap = if requested == 0 {
         requested
@@ -1773,7 +1802,11 @@ fn synth_message(
     )
 }
 
-fn build_body_seed(sample: &[u8], extension: &Option<String>, container: ContainerFormat) -> String {
+fn build_body_seed(
+    sample: &[u8],
+    extension: &Option<String>,
+    container: ContainerFormat,
+) -> String {
     let extension = extension.as_deref().unwrap_or("bin");
     let preview = collect_parse_preview(sample);
     format!("synthetic body for {container:?} .{extension}: {preview}")
@@ -1794,7 +1827,10 @@ fn collect_parse_preview(sample: &[u8]) -> String {
     if safe.is_empty() {
         "<no preview available>".to_string()
     } else if safe.len() > BODY_PREVIEW_CHARS {
-        format!("{}...", safe.chars().take(BODY_PREVIEW_CHARS).collect::<String>())
+        format!(
+            "{}...",
+            safe.chars().take(BODY_PREVIEW_CHARS).collect::<String>()
+        )
     } else {
         safe
     }
@@ -1854,7 +1890,10 @@ pub enum ParserError {
     ProbeIo { path: PathBuf, message: String },
 
     #[error("unsupported container for `{path:?}`; requested {requested:?}")]
-    UnsupportedContainer { path: PathBuf, requested: ContainerFormat },
+    UnsupportedContainer {
+        path: PathBuf,
+        requested: ContainerFormat,
+    },
 
     #[error("backend `{backend_name}` is unavailable: {message}")]
     BackendUnavailable {
@@ -1907,11 +1946,7 @@ impl ParserError {
         }
     }
 
-    fn backend_failed(
-        path: &Path,
-        backend_name: &'static str,
-        message: impl Into<String>,
-    ) -> Self {
+    fn backend_failed(path: &Path, backend_name: &'static str, message: impl Into<String>) -> Self {
         Self::BackendFailed {
             path: path.to_path_buf(),
             backend_name,

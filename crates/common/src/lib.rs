@@ -25,7 +25,8 @@ pub trait Validate {
     fn validate(&self) -> Result<(), ConfigError>;
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum OutputFormat {
     Table,
     Json,
@@ -72,7 +73,8 @@ impl fmt::Display for OutputFormat {
     }
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SearchMode {
     Auto,
     Full,
@@ -120,7 +122,8 @@ impl fmt::Display for SearchMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum IndexPolicy {
     Allow,
     Require,
@@ -162,7 +165,8 @@ impl fmt::Display for IndexPolicy {
     }
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ExportFormat {
     Eml,
     Mbox,
@@ -251,7 +255,9 @@ impl Default for RuntimeConfig {
 impl Validate for RuntimeConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         if self.jobs == 0 {
-            return Err(ConfigError::Validation("jobs must be greater than zero".into()));
+            return Err(ConfigError::Validation(
+                "jobs must be greater than zero".into(),
+            ));
         }
         if self.io_jobs == 0 {
             return Err(ConfigError::Validation(
@@ -364,7 +370,9 @@ impl Default for SearchConfig {
 impl Validate for SearchConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         if self.query.trim().is_empty() {
-            return Err(ConfigError::Validation("search query must not be empty".into()));
+            return Err(ConfigError::Validation(
+                "search query must not be empty".into(),
+            ));
         }
         if self.max_results == 0 {
             return Err(ConfigError::Validation(
@@ -410,7 +418,9 @@ impl Validate for SharedCommandConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         if let Some(limit) = self.limit {
             if limit == 0 {
-                return Err(ConfigError::Validation("limit must be greater than zero".into()));
+                return Err(ConfigError::Validation(
+                    "limit must be greater than zero".into(),
+                ));
             }
         }
         if let Some(sort) = &self.sort {
@@ -423,87 +433,91 @@ impl Validate for SharedCommandConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct InfoCommand {
     pub file: PathBuf,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct FoldersCommand {
     pub file: PathBuf,
     pub folder: Option<String>,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct MessagesCommand {
     pub file: PathBuf,
     pub folder: Option<String>,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct SearchCommand {
     pub file: PathBuf,
+    #[serde(default)]
     pub config: SearchConfig,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct ExtractCommand {
     pub file: PathBuf,
     pub message_id: Option<String>,
     pub attachment_id: Option<String>,
     pub out: Option<PathBuf>,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct ExportCommand {
     pub file: PathBuf,
+    #[serde(default)]
     pub format: ExportFormat,
     pub out: Option<PathBuf>,
     pub folder: Option<String>,
+    #[serde(default)]
     pub message_ids: Vec<String>,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct ValidateCommand {
     pub file: PathBuf,
     pub report: Option<PathBuf>,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct IndexCommand {
     pub file: PathBuf,
     pub db: Option<PathBuf>,
+    #[serde(default)]
     pub rebuild: bool,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct WatchCommand {
     pub dir: PathBuf,
     pub pattern: String,
     pub on_changed: String,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct UiCommand {
     pub bind: String,
+    #[serde(default)]
     pub shared: SharedCommandConfig,
 }
 

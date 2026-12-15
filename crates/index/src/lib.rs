@@ -11,8 +11,8 @@
 #![forbid(unsafe_code)]
 
 use pst_pst_pst_core::{
-    FilterExpr, FilterField, FilterOperator, FilterPredicate, FilterValue, MailboxId, MatchSource,
-    MessageId, FolderId, PageInfo, PaginationToken, SearchFilter, SearchMode,
+    FilterExpr, FilterField, FilterOperator, FilterPredicate, FilterValue, FolderId, MailboxId,
+    MatchSource, MessageId, PageInfo, PaginationToken, SearchFilter, SearchMode,
 };
 use rayon::prelude::*;
 use std::{
@@ -251,7 +251,8 @@ pub trait IndexWriter: Send + Sync {
     /// Request a build for the given mailbox.
     ///
     /// Implementations should preserve idempotency for equivalent requests.
-    fn request_build(&mut self, request: IndexBuildRequest) -> Result<IndexBuildState, Self::Error>;
+    fn request_build(&mut self, request: IndexBuildRequest)
+        -> Result<IndexBuildState, Self::Error>;
 
     /// Remove an entire segment.
     fn remove_segment(&mut self, segment_id: &str) -> Result<IndexBuildState, Self::Error>;
@@ -318,10 +319,16 @@ impl fmt::Display for IndexError {
                 write!(f, "mailbox index missing: {mailbox_id}")
             }
             Self::SegmentMissing(mailbox_id, segment_id) => {
-                write!(f, "segment `{segment_id}` not found for mailbox `{mailbox_id}`")
+                write!(
+                    f,
+                    "segment `{segment_id}` not found for mailbox `{mailbox_id}`"
+                )
             }
             Self::MessageMissing(mailbox_id, message_id) => {
-                write!(f, "message `{message_id}` not found for mailbox `{mailbox_id}`")
+                write!(
+                    f,
+                    "message `{message_id}` not found for mailbox `{mailbox_id}`"
+                )
             }
             Self::InvalidInput(message) => write!(f, "{message}"),
         }
@@ -384,8 +391,8 @@ impl InMemoryIndexedDocument {
             value.push_str(message_class);
             value.push(' ');
         }
-        for value in self.raw_fields.values() {
-            value.push_str(value);
+        for raw in self.raw_fields.values() {
+            value.push_str(raw);
             value.push(' ');
         }
         value.to_lowercase()
@@ -401,7 +408,6 @@ impl InMemoryIndexedDocument {
         }
         matched == terms.len()
     }
-
 }
 
 impl InMemoryIndexRecord {
@@ -441,7 +447,7 @@ impl MailboxIndex {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct MatchedHit {
     message_id: MessageId,
     folder_id: FolderId,
@@ -490,13 +496,12 @@ impl InMemoryIndexEngine {
             .collect()
     }
 
-    fn ensure_segment(
-        &mut self,
-        mailbox: &mut MailboxIndex,
+    fn ensure_segment<'a>(
+        mailbox: &'a mut MailboxIndex,
         segment_id: &str,
         deterministic: bool,
-    ) -> &mut SegmentState {
-        if let Some(existing) = mailbox.segments.get(segment_id) {
+    ) -> &'a mut SegmentState {
+        if mailbox.segments.contains_key(segment_id) {
             return mailbox
                 .segments
                 .get_mut(segment_id)
@@ -512,12 +517,13 @@ impl InMemoryIndexEngine {
             checksum: None,
             deterministic,
         };
-        mailbox
-            .segments
-            .insert(segment_id.to_string(), SegmentState { meta, document_ids: HashSet::new() });
-        self.segment_to_mailbox
-            .insert(segment_id.to_string(), mailbox.mailbox_id);
-
+        mailbox.segments.insert(
+            segment_id.to_string(),
+            SegmentState {
+                meta,
+                document_ids: HashSet::new(),
+            },
+        );
         mailbox
             .segments
             .get_mut(segment_id)
@@ -604,7 +610,9 @@ impl InMemoryIndexEngine {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(workers.max(1))
             .build()
-            .map_err(|error| IndexError::InvalidInput(format!("failed to create build pool: {error}")))?;
+            .map_err(|error| {
+                IndexError::InvalidInput(format!("failed to create build pool: {error}"))
+            })?;
         Ok(pool.install(|| {
             records
                 .into_par_iter()
@@ -665,7 +673,10 @@ impl InMemoryIndexEngine {
             self.unindex_document(mailbox_id, &old);
         }
 
-        let mut doc = InMemoryIndexedDocument {
+        self.segment_to_mailbox
+            .insert(segment_id.clone(), mailbox_id);
+        let mailbox = self.ensure_mailbox(mailbox_id);
+        let doc = InMemoryIndexedDocument {
             mailbox_id,
             message_id: record.message_id,
             folder_id: record.folder_id,
@@ -684,20 +695,23 @@ impl InMemoryIndexEngine {
             text_blob,
         };
 
-        let deterministic = match mailbox.build_state {
-            IndexBuildState::Running(_) => false,
-            IndexBuildState::Unknown
-            | IndexBuildState::NotRequested
-            | IndexBuildState::Queued
-            | IndexBuildState::Completed { deterministic, .. } => deterministic,
-            IndexBuildState::Failed { .. } => false,
-        };
-        let segment = self.ensure_segment(mailbox, &segment_id, deterministic);
+        let deterministic = matches!(
+            mailbox.build_state,
+            IndexBuildState::Completed {
+                deterministic: true,
+                ..
+            }
+        );
+        let segment = Self::ensure_segment(mailbox, &segment_id, deterministic);
         segment.document_ids.insert(doc.message_id);
         segment.meta.document_count = segment.meta.document_count.saturating_add(1);
 
         for term in &doc.indexed_tokens {
-            mailbox.postings.entry(term.to_string()).or_default().insert(doc.message_id);
+            mailbox
+                .postings
+                .entry(term.to_string())
+                .or_default()
+                .insert(doc.message_id);
         }
 
         mailbox.documents.insert(doc.message_id, doc);
@@ -812,10 +826,12 @@ impl InMemoryIndexEngine {
         if let Some(mut candidates) = result {
             if !segment_filter.is_empty() {
                 let filter: HashSet<&str> = segment_filter.iter().map(String::as_str).collect();
-                candidates.retain(|message_id| mailbox
-                    .documents
-                    .get(message_id)
-                    .is_some_and(|doc| filter.contains(doc.segment_id.as_str())));
+                candidates.retain(|message_id| {
+                    mailbox
+                        .documents
+                        .get(message_id)
+                        .is_some_and(|doc| filter.contains(doc.segment_id.as_str()))
+                });
             }
             return Some(candidates);
         }
@@ -829,9 +845,7 @@ impl InMemoryIndexEngine {
             FilterExpr::Not(inner) => !Self::evaluate_filter(inner, doc),
             FilterExpr::And(list) => list.iter().all(|item| Self::evaluate_filter(item, doc)),
             FilterExpr::Or(list) => list.iter().any(|item| Self::evaluate_filter(item, doc)),
-            FilterExpr::Predicate(predicate) => {
-                Self::evaluate_predicate(predicate, doc)
-            }
+            FilterExpr::Predicate(predicate) => Self::evaluate_predicate(predicate, doc),
         }
     }
 
@@ -881,9 +895,7 @@ impl InMemoryIndexEngine {
                 .map(|value| FilterValue::Text(value.to_lowercase()))
                 .into_iter()
                 .collect(),
-            FilterField::SentAt | FilterField::ReceivedAt | FilterField::ModifiedAt => {
-                Vec::new()
-            }
+            FilterField::SentAt | FilterField::ReceivedAt | FilterField::ModifiedAt => Vec::new(),
         }
     }
 
@@ -894,10 +906,8 @@ impl InMemoryIndexEngine {
     ) -> bool {
         match op {
             FilterOperator::Exists => {
-                matches!(
-                    filter_value,
-                    FilterValue::Bool(true) | FilterValue::Null
-                ) && !matches!(field_value, FilterValue::Null)
+                matches!(filter_value, FilterValue::Bool(true) | FilterValue::Null)
+                    && !matches!(field_value, FilterValue::Null)
             }
             FilterOperator::Eq => field_value == filter_value,
             FilterOperator::NotEq => field_value != filter_value,
@@ -942,18 +952,24 @@ impl InMemoryIndexEngine {
                 _ => false,
             },
             FilterOperator::Between => match (field_value, filter_value) {
-                (FilterValue::Int(lhs), FilterValue::List(rhs)) => rhs.as_slice().len() == 2
-                    && match (&rhs[0], &rhs[1]) {
-                        (FilterValue::Int(min), FilterValue::Int(max)) => lhs >= min && lhs <= max,
-                        _ => false,
-                    },
-                (FilterValue::UInt(lhs), FilterValue::List(rhs)) => rhs.as_slice().len() == 2
-                    && match (&rhs[0], &rhs[1]) {
-                        (FilterValue::UInt(min), FilterValue::UInt(max)) => {
-                            lhs >= min && lhs <= max
+                (FilterValue::Int(lhs), FilterValue::List(rhs)) => {
+                    rhs.as_slice().len() == 2
+                        && match (&rhs[0], &rhs[1]) {
+                            (FilterValue::Int(min), FilterValue::Int(max)) => {
+                                lhs >= min && lhs <= max
+                            }
+                            _ => false,
                         }
-                        _ => false,
-                    },
+                }
+                (FilterValue::UInt(lhs), FilterValue::List(rhs)) => {
+                    rhs.as_slice().len() == 2
+                        && match (&rhs[0], &rhs[1]) {
+                            (FilterValue::UInt(min), FilterValue::UInt(max)) => {
+                                lhs >= min && lhs <= max
+                            }
+                            _ => false,
+                        }
+                }
                 _ => false,
             },
             FilterOperator::Contains => match (field_value, filter_value) {
@@ -987,13 +1003,9 @@ impl InMemoryIndexEngine {
                 _ => false,
             },
             FilterOperator::In => match filter_value {
-                FilterValue::List(candidates) => candidates
-                    .iter()
-                    .any(|candidate| Self::compare_field_value(
-                        FilterOperator::Eq,
-                        field_value,
-                        candidate,
-                    )),
+                FilterValue::List(candidates) => candidates.iter().any(|candidate| {
+                    Self::compare_field_value(FilterOperator::Eq, field_value, candidate)
+                }),
                 _ => false,
             },
         }
@@ -1019,7 +1031,7 @@ impl InMemoryIndexEngine {
                     Self::collect_filter_fields(item, out);
                 }
             }
-            FilterExpr::Predicate(predicate) => out.push(predicate.field),
+            FilterExpr::Predicate(predicate) => out.push(predicate.field.clone()),
         }
     }
 
@@ -1050,9 +1062,10 @@ impl InMemoryIndexEngine {
                 let lhs_score = left.score.unwrap_or(0.0);
                 let rhs_score = right.score.unwrap_or(0.0);
                 match rhs_score.partial_cmp(&lhs_score).unwrap_or(Ordering::Equal) {
-                    Ordering::Equal => {
-                        left.message_id.to_string().cmp(&right.message_id.to_string())
-                    }
+                    Ordering::Equal => left
+                        .message_id
+                        .to_string()
+                        .cmp(&right.message_id.to_string()),
                     other => other,
                 }
             });
@@ -1075,7 +1088,10 @@ impl InMemoryIndexEngine {
         }
         let mut segments: Vec<_> = grouped
             .into_iter()
-            .map(|(segment_id, matches)| IndexedSegmentResult { segment_id, matches })
+            .map(|(segment_id, matches)| IndexedSegmentResult {
+                segment_id,
+                matches,
+            })
             .collect();
         segments.sort_by(|left, right| left.segment_id.cmp(&right.segment_id));
         segments
@@ -1125,9 +1141,11 @@ impl InMemoryIndexEngine {
                 .filter(|term| doc.text_blob.contains(*term))
                 .count() as f64
                 / normalized_terms.len() as f64;
-            Some(100.0 * term_match_ratio
-                + if doc.has_attachment { 1.0 } else { 0.0 }
-                + doc.size as f64 * 1e-9)
+            Some(
+                100.0 * term_match_ratio
+                    + if doc.has_attachment { 1.0 } else { 0.0 }
+                    + doc.size as f64 * 1e-9,
+            )
         };
 
         Some(MatchedHit {
@@ -1188,24 +1206,26 @@ impl InMemoryIndexEngine {
                 }
             }
         };
-        let index_was_used = matches!(effective_mode, SearchMode::Indexed | SearchMode::Hybrid) && has_index;
+        let index_was_used =
+            matches!(effective_mode, SearchMode::Indexed | SearchMode::Hybrid) && has_index;
 
         let reason = match effective_mode {
             SearchMode::Indexed => "query planner selected indexed execution",
             SearchMode::Hybrid => "query planner selected hybrid execution",
             SearchMode::Full | SearchMode::Auto => "query planner selected full scan execution",
         };
-        let estimated_candidates = if matches!(effective_mode, SearchMode::Indexed | SearchMode::Hybrid) {
-            if terms.is_empty() {
-                Some(mailbox.documents.len() as u64)
+        let estimated_candidates =
+            if matches!(effective_mode, SearchMode::Indexed | SearchMode::Hybrid) {
+                if terms.is_empty() {
+                    Some(mailbox.documents.len() as u64)
+                } else {
+                    self.candidate_ids_by_index(mailbox, &terms, &query.segment_ids)
+                        .map(|ids| ids.len() as u64)
+                        .or_else(|| Some(0))
+                }
             } else {
-                self.candidate_ids_by_index(mailbox, &terms, &query.segment_ids)
-                    .map(|ids| ids.len() as u64)
-                    .or_else(|| Some(0))
-            }
-        } else {
-            Some(mailbox.documents.len() as u64)
-        };
+                Some(mailbox.documents.len() as u64)
+            };
 
         FreshQueryPlan {
             mailbox_id: query.mailbox_id,
@@ -1226,11 +1246,7 @@ impl InMemoryIndexEngine {
     }
 
     /// Remove an indexed message; returns an error if the target mailbox/message pair does not exist.
-    pub fn remove(
-        &mut self,
-        mailbox_id: MailboxId,
-        message_id: MessageId,
-    ) -> IndexResult<bool> {
+    pub fn remove(&mut self, mailbox_id: MailboxId, message_id: MessageId) -> IndexResult<bool> {
         self.remove_message_internal(mailbox_id, message_id)
     }
 
@@ -1243,8 +1259,12 @@ impl InMemoryIndexEngine {
         query_workers: usize,
     ) -> Vec<MatchedHit> {
         let mut candidate_ids: Option<HashSet<MessageId>> = None;
-        if matches!(plan.effective_mode, SearchMode::Indexed | SearchMode::Hybrid) {
-            candidate_ids = self.candidate_ids_by_index(mailbox, normalized_terms, &query.segment_ids);
+        if matches!(
+            plan.effective_mode,
+            SearchMode::Indexed | SearchMode::Hybrid
+        ) {
+            candidate_ids =
+                self.candidate_ids_by_index(mailbox, normalized_terms, &query.segment_ids);
             if matches!(plan.effective_mode, SearchMode::Hybrid) && query.include_unindexed {
                 let mut all = HashSet::new();
                 for doc in self.mailbox_documents_for_segments(mailbox, &query.segment_ids) {
@@ -1313,12 +1333,15 @@ impl InMemoryIndexEngine {
         );
 
         let total = hits.len();
-        let limit = if query.page.limit == 0 { usize::MAX } else { query.page.limit as usize };
+        let limit = if query.page.limit == 0 {
+            usize::MAX
+        } else {
+            query.page.limit as usize
+        };
         let start = if let Some(token) = &query.page.page_token {
-            token
-                .0
-                .parse::<usize>()
-                .map_err(|error| IndexError::InvalidInput(format!("invalid page token `{token}`: {error}")))?
+            token.0.parse::<usize>().map_err(|error| {
+                IndexError::InvalidInput(format!("invalid page token `{}`: {error}", token.0))
+            })?
         } else {
             query.page.offset as usize
         };
@@ -1328,7 +1351,11 @@ impl InMemoryIndexEngine {
         } else {
             &hits[start..end]
         };
-        let matches: Vec<_> = page_slice.iter().cloned().map(MatchedHit::as_match).collect();
+        let matches: Vec<_> = page_slice
+            .iter()
+            .cloned()
+            .map(MatchedHit::as_match)
+            .collect();
         let segments = self.build_segments(mailbox, page_slice);
 
         let mut page = query.page.clone();
@@ -1398,20 +1425,26 @@ impl IndexReader for InMemoryIndexEngine {
 impl IndexWriter for InMemoryIndexEngine {
     type Error = IndexError;
 
-    fn request_build(&mut self, request: IndexBuildRequest) -> Result<IndexBuildState, Self::Error> {
+    fn request_build(
+        &mut self,
+        request: IndexBuildRequest,
+    ) -> Result<IndexBuildState, Self::Error> {
         let request_mailbox = self.ensure_mailbox(request.mailbox_id);
         let current_document_count = request_mailbox.documents.len() as u64;
         request_mailbox.build_state = IndexBuildState::Queued;
         let mut documents_total = current_document_count;
         let mut segments_total = request_mailbox.segments.len() as u64;
+        let mut old_segments = Vec::new();
         if request.replace_existing {
             request_mailbox.documents.clear();
             request_mailbox.postings.clear();
             request_mailbox.next_position = 0;
-            let old_segments = request_mailbox.segments.drain().map(|(segment_id, _)| segment_id);
-            for segment_id in old_segments {
-                self.segment_to_mailbox.remove(&segment_id);
-            }
+            old_segments.extend(
+                request_mailbox
+                    .segments
+                    .drain()
+                    .map(|(segment_id, _)| segment_id),
+            );
             request_mailbox.build_state = IndexBuildState::NotRequested;
             documents_total = 0;
             segments_total = 0;
@@ -1426,6 +1459,9 @@ impl IndexWriter for InMemoryIndexEngine {
         };
         let state = IndexBuildState::Running(progress);
         request_mailbox.build_state = state.clone();
+        for segment_id in old_segments {
+            self.segment_to_mailbox.remove(&segment_id);
+        }
         let _ = request.source_mode;
         Ok(state)
     }
@@ -1436,13 +1472,15 @@ impl IndexWriter for InMemoryIndexEngine {
             .get(segment_id)
             .copied()
             .ok_or_else(|| IndexError::InvalidInput(format!("segment {segment_id} not found")))?;
-        let mailbox = self.mailboxes.get_mut(&mailbox_id).ok_or_else(|| {
-            IndexError::MailboxMissing(mailbox_id)
-        })?;
+        let mailbox = self
+            .mailboxes
+            .get_mut(&mailbox_id)
+            .ok_or_else(|| IndexError::MailboxMissing(mailbox_id))?;
 
-        let removed = mailbox.segments.remove(segment_id).ok_or_else(|| {
-            IndexError::SegmentMissing(mailbox_id, segment_id.to_string())
-        })?;
+        let removed = mailbox
+            .segments
+            .remove(segment_id)
+            .ok_or_else(|| IndexError::SegmentMissing(mailbox_id, segment_id.to_string()))?;
         for message_id in removed.document_ids {
             if let Some(document) = mailbox.documents.remove(&message_id) {
                 for token in document.indexed_tokens {
@@ -1466,13 +1504,16 @@ impl IndexWriter for InMemoryIndexEngine {
             .get_mut(&segment.mailbox_id)
             .ok_or_else(|| IndexError::MailboxMissing(segment.mailbox_id))?;
 
-        let existing = mailbox.segments.entry(segment.segment_id.clone()).or_insert(SegmentState {
-            meta: segment.clone(),
-            document_ids: HashSet::new(),
-        });
+        let existing = mailbox
+            .segments
+            .entry(segment.segment_id.clone())
+            .or_insert(SegmentState {
+                meta: segment.clone(),
+                document_ids: HashSet::new(),
+            });
         existing.meta = segment;
         self.segment_to_mailbox
-            .insert(existing.meta.segment_id.clone(), segment.mailbox_id);
+            .insert(existing.meta.segment_id.clone(), existing.meta.mailbox_id);
         Ok(())
     }
 
@@ -1488,31 +1529,32 @@ impl IndexWriter for InMemoryIndexEngine {
                     .mailboxes
                     .get_mut(mailbox_id)
                     .ok_or_else(|| IndexError::MailboxMissing(*mailbox_id))?;
-                mailbox.build_state = state;
-                if let IndexBuildState::Completed { .. } = mailbox.build_state {
-                    if *deterministic {
-                        let mut ids: Vec<_> = mailbox.segments.keys().cloned().collect();
-                        ids.sort_unstable();
-                        for segment_id in ids {
-                            if let Some(segment) = mailbox.segments.get_mut(&segment_id) {
-                                segment.meta.deterministic = true;
-                                segment.meta.document_count = segment
-                                    .document_ids
-                                    .iter()
-                                    .filter(|id| mailbox.documents.contains_key(id))
-                                    .count() as u64;
-                            }
+                if *deterministic {
+                    let mut ids: Vec<_> = mailbox.segments.keys().cloned().collect();
+                    ids.sort_unstable();
+                    for segment_id in ids {
+                        if let Some(segment) = mailbox.segments.get_mut(&segment_id) {
+                            segment.meta.deterministic = true;
+                            segment.meta.document_count = segment
+                                .document_ids
+                                .iter()
+                                .filter(|id| mailbox.documents.contains_key(id))
+                                .count()
+                                as u64;
                         }
                     }
-                    mailbox.build_state = IndexBuildState::Completed {
-                        mailbox_id: *mailbox_id,
-                        deterministic: *deterministic,
-                        total_documents: *total_documents,
-                        total_segments: *total_segments,
-                    };
                 }
+                mailbox.build_state = IndexBuildState::Completed {
+                    mailbox_id: *mailbox_id,
+                    deterministic: *deterministic,
+                    total_documents: *total_documents,
+                    total_segments: *total_segments,
+                };
             }
-            IndexBuildState::Failed { mailbox_id, message } => {
+            IndexBuildState::Failed {
+                mailbox_id,
+                message,
+            } => {
                 let mailbox = self
                     .mailboxes
                     .get_mut(mailbox_id)

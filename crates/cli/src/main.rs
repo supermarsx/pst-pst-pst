@@ -3,32 +3,44 @@
 use chrono::Utc;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use pst_pst_pst_core::{
-    AttachmentId, Command as CoreCommand, CommandPayload, CoreError, CoreResult, ContainerFormat, ErrorClass,
-    ExecutionContext, ExportFormat as CoreExportFormat, FilterField, Folder, FolderId, FolderListResult, InfoCommand,
-    IndexCommand, IndexPolicy, IndexResult, Mailbox, MailboxId, MailboxState, Message, MessageId,
-    MessageListResult, MatchSource, OutputFormat, ParseEvent, ParseEventId, ParseStage, PageInfo,
-    PaginationToken, RuntimeExecutionConfig, SearchCommand, SearchFilter, SearchHit, SearchMode, Severity,
-    SharedCommandOptions, ValidateCommand, ValidationResult, WatchCommand, WatchResult,
-    ExportResult as CoreExportResult, ExportCommand, CommandResult, UiCommand as CoreUiCommand, UiResult,
+    AttachmentId, Command as CoreCommand, CommandPayload, CommandResult, ContainerFormat,
+    CoreError, CoreResult, ErrorClass, ExecutionContext, ExportCommand,
+    ExportFormat as CoreExportFormat, ExportResult as CoreExportResult, FilterField, Folder,
+    FolderId, FolderListResult, FoldersCommand, IndexCommand, IndexPolicy, IndexResult,
+    InfoCommand, Mailbox, MailboxId, MailboxState, MatchSource, Message, MessageId,
+    MessageListResult, OutputFormat, PageInfo, PaginationToken, ParseEvent, ParseEventId,
+    ParseStage, RuntimeExecutionConfig, SearchCommand, SearchFilter, SearchHit, SearchMode,
+    Severity, SharedCommandOptions, UiCommand as CoreUiCommand, UiResult, ValidateCommand,
+    ValidationResult, WatchCommand, WatchResult,
 };
 use pst_pst_pst_export::{
-    progress_channel, ExportConfig, ExportFormat as RuntimeExportFormat, InMemoryCheckpointStore,
-    MockExportEngine,
+    progress_channel, ExportConfig, ExportEngine, ExportFormat as RuntimeExportFormat,
+    InMemoryCheckpointStore, MockExportEngine,
 };
 use pst_pst_pst_index::{
-    FilterField as IndexFilterField, IndexBuildRequest, IndexBuildState, IndexMatch, IndexMatchMetadata,
-    IndexQuery, IndexQueryResult, IndexSegment, SearchMode as IndexSearchMode,
+    IndexBuildRequest, IndexBuildState, IndexMatch, IndexMatchMetadata, IndexQuery,
+    IndexQueryResult, IndexSegment, IndexedSegmentResult,
 };
-use pst_pst_pst_parser::{DiscoveryReport, ParserConfig, ParserError, ParserRegistry, ParsedStore};
+use pst_pst_pst_parser::{DiscoveryReport, ParsedStore, ParserConfig, ParserError, ParserRegistry};
 use pst_pst_pst_ui::{
-    TerminalUi, UiCommand as UiShellCommand, UiCommandBus, UiCommandKind, UiCommandResult, UiConfig,
-    UiEvent, UiMode, UiOutput, UiPayload, UiRuntime,
+    TerminalUi, UiCommand as UiShellCommand, UiCommandBus, UiCommandKind, UiCommandResult,
+    UiConfig, UiEvent, UiMode, UiOutput, UiPayload, UiRuntime,
 };
 use serde_json::{to_string, to_string_pretty};
-use std::{cmp::Ordering, collections::{HashMap, HashSet}, io::{self, BufRead, Write}, path::{Path, PathBuf}, process::Command as ShellCommand, str::FromStr, sync::{Arc, Mutex}, thread, time::{SystemTime, UNIX_EPOCH}};
+use std::{
+    cmp::Ordering,
+    collections::{HashMap, HashSet},
+    io::{self, BufRead, Write},
+    path::{Path, PathBuf},
+    process::Command as ShellCommand,
+    str::FromStr,
+    sync::{Arc, Mutex},
+    thread,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 #[derive(Debug, Parser)]
-#[command(name = "pst-pst-pst")]
+#[command(name = "pst-pst-pst", version)]
 #[command(about = "Rust-native mailbox CLI with parser/index/export/search/watch/ui glue")]
 struct Cli {
     #[arg(long)]
@@ -302,17 +314,21 @@ impl GlobalContext {
             .validate()
             .map_err(|error| CoreError::invalid_input(error.to_string()))?;
         Ok(Self {
-            output: cli.output.into_core(),
+            output: cli.output.clone().into_core(),
             runtime: runtime.normalize(),
             deterministic: cli.deterministic,
             strict: cli.strict,
-            requested_container: cli.container.clone().unwrap_or(ContainerArg::Auto).into_core(),
+            requested_container: cli
+                .container
+                .clone()
+                .unwrap_or(ContainerArg::Auto)
+                .into_core(),
         })
     }
 
     fn execution_context(&self) -> ExecutionContext {
         ExecutionContext {
-            runtime: self.runtime,
+            runtime: self.runtime.clone(),
             output: self.output,
             deterministic: self.deterministic,
             strict: self.strict,
@@ -355,10 +371,7 @@ impl CliExecutor {
             deterministic: options.deterministic || context.deterministic,
             max_bytes: None,
         };
-        let discovery = self
-            .parser
-            .discover(&config)
-            .map_err(map_parser_error)?;
+        let discovery = self.parser.discover(&config).map_err(map_parser_error)?;
         match self.parser.parse(&config) {
             Ok(parsed) => Ok(parsed),
             Err(error) => {
@@ -441,7 +454,11 @@ impl CliExecutor {
             .map_err(|error| CoreError::invalid_input(format!("invalid {label} `{raw}`: {error}")))
     }
 
-    fn page_from_token(&self, options: &SharedCommandOptions, limit_override: Option<u64>) -> CoreResult<PageInfo> {
+    fn page_from_token(
+        &self,
+        options: &SharedCommandOptions,
+        limit_override: Option<u64>,
+    ) -> CoreResult<PageInfo> {
         let limit = limit_override.or(options.limit).unwrap_or(100).max(1);
         let offset = options
             .page_token
@@ -462,15 +479,19 @@ impl CliExecutor {
         })
     }
 
-    fn ensure_index(&self, parsed: &ParsedStore, force: bool, deterministic: bool) -> CoreResult<(u64, u64)> {
+    fn ensure_index(
+        &self,
+        parsed: &ParsedStore,
+        force: bool,
+        deterministic: bool,
+    ) -> CoreResult<(u64, u64)> {
         let request = IndexBuildRequest {
             mailbox_id: parsed.mailbox.id,
             deterministic,
             replace_existing: force,
-            source_mode: Some(IndexSearchMode::Indexed),
+            source_mode: Some(SearchMode::Indexed),
         };
-        let docs = self
-            .build_index_documents(parsed);
+        let docs = self.build_index_documents(parsed);
         let mut index = self
             .index
             .lock()
@@ -478,7 +499,7 @@ impl CliExecutor {
         index.request_build(request, deterministic, force)?;
         index.upsert(parsed.mailbox.id, docs, force, deterministic)?;
         index.finish(parsed.mailbox.id, deterministic)?;
-        Ok(index.document_count(parsed.mailbox.id), index.segment_count(parsed.mailbox.id))
+        Ok(index.document_and_segment_counts(parsed.mailbox.id))
     }
 
     fn build_index_documents(&self, parsed: &ParsedStore) -> Vec<CliIndexedDocument> {
@@ -510,10 +531,14 @@ impl CliExecutor {
         let text = normalize_query(query_text);
         let index_query = IndexQuery {
             mailbox_id,
-            text: if text.is_empty() { None } else { Some(text.clone()) },
+            text: if text.is_empty() {
+                None
+            } else {
+                Some(text.clone())
+            },
             filter: SearchFilter::default(),
             page: index_page,
-            mode: IndexSearchMode::Indexed,
+            mode: SearchMode::Indexed,
             include_unindexed,
             deterministic,
             segment_ids: Vec::new(),
@@ -537,12 +562,7 @@ impl CliExecutor {
                 } else {
                     MatchSource::Indexed
                 },
-                matched_fields: hit
-                    .metadata
-                    .matched_fields
-                    .into_iter()
-                    .map(index_field_to_core)
-                    .collect(),
+                matched_fields: hit.metadata.matched_fields,
                 snippet: hit.metadata.snippet,
             })
             .collect();
@@ -609,7 +629,8 @@ impl CliExecutor {
                     .map(|field| field.to_core())
                     .collect(),
                 snippet: Some(
-                    snippet_for_terms(&haystack, &terms).unwrap_or_else(|| message.subject.clone().unwrap_or_default()),
+                    snippet_for_terms(&haystack, &terms)
+                        .unwrap_or_else(|| message.subject.clone().unwrap_or_default()),
                 ),
             });
         }
@@ -673,28 +694,33 @@ impl CliExecutor {
             .export_engine
             .execute(&config, None, &handle, &self.checkpoint_store)
             .map_err(|error| CoreError::invalid_input(error.to_string()))?;
-        Ok(manifest
-            .core_summary
-            .unwrap_or_else(|| CoreExportResult {
-                mailbox_id: parsed.mailbox.id,
-                requested: config.requested_count(),
-                exported: 0,
-                skipped: 0,
-                failed: 0,
-                destination: out.to_path_buf(),
-                manifest_path: None,
-                deterministic,
-            }))
+        Ok(manifest.core_summary.unwrap_or_else(|| CoreExportResult {
+            requested: config.requested_count(),
+            exported: 0,
+            skipped: 0,
+            failed: 0,
+            destination: out.to_path_buf(),
+            manifest_path: None,
+            deterministic,
+        }))
     }
 }
 
 impl pst_pst_pst_core::CommandExecutor for CliExecutor {
-    fn execute_info(&self, command: &InfoCommand, context: &ExecutionContext) -> CoreResult<Mailbox> {
+    fn execute_info(
+        &self,
+        command: &InfoCommand,
+        context: &ExecutionContext,
+    ) -> CoreResult<Mailbox> {
         let parsed = self.parse_store(&command.source, &command.options, context)?;
         Ok(parsed.mailbox)
     }
 
-    fn execute_folders(&self, command: &FoldersCommand, context: &ExecutionContext) -> CoreResult<FolderListResult> {
+    fn execute_folders(
+        &self,
+        command: &FoldersCommand,
+        context: &ExecutionContext,
+    ) -> CoreResult<FolderListResult> {
         let parsed = self.parse_store(&command.source, &command.options, context)?;
         let mut folders = parsed.folders.clone();
         if let Some(folder) = &command.folder {
@@ -716,10 +742,7 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
             mailbox_id: parsed.mailbox.id,
             folders,
             scanned,
-            page: PageInfo {
-                has_more,
-                ..page
-            },
+            page: PageInfo { has_more, ..page },
         })
     }
 
@@ -749,14 +772,12 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
         Ok(MessageListResult {
             mailbox_id: parsed.mailbox.id,
             folder_id: command.folder.as_ref().and_then(|folder| {
-                self.resolve_folder(&parsed.folders, folder).map(|folder| folder.id)
+                self.resolve_folder(&parsed.folders, folder)
+                    .map(|folder| folder.id)
             }),
             messages,
             scanned,
-            page: PageInfo {
-                has_more,
-                ..page
-            },
+            page: PageInfo { has_more, ..page },
         })
     }
 
@@ -778,26 +799,45 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
         let use_index = match mode {
             SearchMode::Full => false,
             SearchMode::Auto => {
-                has_index || matches!(command.index_policy, IndexPolicy::Build | IndexPolicy::Refresh)
+                has_index
+                    || matches!(
+                        command.index_policy,
+                        IndexPolicy::Build | IndexPolicy::Refresh
+                    )
             }
             SearchMode::Indexed | SearchMode::Hybrid => {
                 has_index
-                    || matches!(command.index_policy, IndexPolicy::Build | IndexPolicy::Refresh)
+                    || matches!(
+                        command.index_policy,
+                        IndexPolicy::Build | IndexPolicy::Refresh
+                    )
                     || command.options.strict
                     || context.strict
             }
         };
 
-        if command.index_policy == IndexPolicy::Require && !has_index && matches!(mode, SearchMode::Indexed | SearchMode::Hybrid) {
+        if command.index_policy == IndexPolicy::Require
+            && !has_index
+            && matches!(mode, SearchMode::Indexed | SearchMode::Hybrid)
+        {
             return Err(CoreError::invalid_input(
                 "index is required but missing; run `index --build` first",
             ));
         }
 
-        if use_index && (!has_index || matches!(command.index_policy, IndexPolicy::Build | IndexPolicy::Refresh)) {
+        if use_index
+            && (!has_index
+                || matches!(
+                    command.index_policy,
+                    IndexPolicy::Build | IndexPolicy::Refresh
+                ))
+        {
             self.ensure_index(
                 &parsed,
-                matches!(command.index_policy, IndexPolicy::Build | IndexPolicy::Refresh),
+                matches!(
+                    command.index_policy,
+                    IndexPolicy::Build | IndexPolicy::Refresh
+                ),
                 deterministic,
             )?;
         }
@@ -848,7 +888,8 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
                 )?;
 
                 let mut merged = index_hits;
-                let mut existing: HashSet<MessageId> = merged.iter().map(|hit| hit.message_id).collect();
+                let mut existing: HashSet<MessageId> =
+                    merged.iter().map(|hit| hit.message_id).collect();
                 for hit in full_hits {
                     if !existing.contains(&hit.message_id) {
                         merged.push(hit);
@@ -874,9 +915,9 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
 
                 return Ok(pst_pst_pst_core::SearchResult {
                     mailbox_id: parsed.mailbox.id,
+                    returned: hits.len(),
                     hits,
                     total,
-                    returned: hits.len(),
                     query: Some(command.query.clone()),
                     source_mode: SearchMode::Hybrid,
                     include_unindexed: command.include_unindexed,
@@ -893,9 +934,9 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
 
         Ok(pst_pst_pst_core::SearchResult {
             mailbox_id: parsed.mailbox.id,
+            returned: hits.len(),
             hits,
             total,
-            returned: hits.len(),
             query: Some(command.query.clone()),
             source_mode,
             include_unindexed: command.include_unindexed,
@@ -913,14 +954,20 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
         context: &ExecutionContext,
     ) -> CoreResult<CoreExportResult> {
         let parsed = self.parse_store(&command.source, &command.options, context)?;
-        let out = command.out.clone().ok_or_else(|| CoreError::invalid_input("extract requires --out"))?;
+        let out = command
+            .out
+            .clone()
+            .ok_or_else(|| CoreError::invalid_input("extract requires --out"))?;
         let mut message_ids = Vec::new();
         let mut attachment_ids = Vec::new();
         if let Some(message_id) = &command.message_id {
             message_ids.push(Self::parse_id::<MessageId>(message_id, "message-id")?);
         }
         if let Some(attachment_id) = &command.attachment_id {
-            attachment_ids.push(Self::parse_id::<AttachmentId>(attachment_id, "attachment-id")?);
+            attachment_ids.push(Self::parse_id::<AttachmentId>(
+                attachment_id,
+                "attachment-id",
+            )?);
         }
         self.run_export(
             &command.source,
@@ -943,9 +990,13 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
         context: &ExecutionContext,
     ) -> CoreResult<CoreExportResult> {
         let parsed = self.parse_store(&command.source, &command.options, context)?;
-        let out = command.out.clone().ok_or_else(|| CoreError::invalid_input("export requires --out"))?;
+        let out = command
+            .out
+            .clone()
+            .ok_or_else(|| CoreError::invalid_input("export requires --out"))?;
         let folder_id = command.folder.as_ref().and_then(|selector| {
-            self.resolve_folder(&parsed.folders, selector).map(|folder| folder.id)
+            self.resolve_folder(&parsed.folders, selector)
+                .map(|folder| folder.id)
         });
         let message_ids = command
             .message_ids
@@ -989,12 +1040,15 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
             }
         }
         let passed = errors == 0;
-        let scanned_items = (parsed.folders.len() + parsed.messages.len() + parsed.attachments.len()) as u64;
-        if let Some(report_path) = command.report {
-            let serialized = to_string_pretty(&scan_events)
-                .map_err(|error| CoreError::invalid_input(format!("validate report failed: {error}")))?;
-            std::fs::write(report_path, serialized)
-                .map_err(|error| CoreError::io(None, format!("write validate report failed: {error}")))?;
+        let scanned_items =
+            (parsed.folders.len() + parsed.messages.len() + parsed.attachments.len()) as u64;
+        if let Some(report_path) = &command.report {
+            let serialized = to_string_pretty(&scan_events).map_err(|error| {
+                CoreError::invalid_input(format!("validate report failed: {error}"))
+            })?;
+            std::fs::write(report_path, serialized).map_err(|error| {
+                CoreError::io(None, format!("write validate report failed: {error}"))
+            })?;
         }
         Ok(ValidationResult {
             mailbox_id: parsed.mailbox.id,
@@ -1092,7 +1146,9 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
             session_handle
                 .write_all(b"pst> ")
                 .map_err(|error| CoreError::io(None, format!("write prompt failed: {error}")))?;
-            session_handle.flush()?;
+            session_handle
+                .flush()
+                .map_err(|error| CoreError::io(None, format!("flush prompt failed: {error}")))?;
             input.clear();
             let read = stdin
                 .lock()
@@ -1108,7 +1164,10 @@ impl pst_pst_pst_core::CommandExecutor for CliExecutor {
             for line in lines {
                 println!("{line}");
             }
-            if _events.iter().any(|event| matches!(event, UiEvent::Exit { .. })) {
+            if _events
+                .iter()
+                .any(|event| matches!(event, UiEvent::Exit { .. }))
+            {
                 break;
             }
         }
@@ -1264,7 +1323,8 @@ impl CliIndex {
         }
 
         if request.deterministic {
-            indexed_matches.sort_by(|(left, _), (right, _)| left.to_string().cmp(&right.to_string()));
+            indexed_matches
+                .sort_by(|(left, _), (right, _)| left.to_string().cmp(&right.to_string()));
         }
 
         let offset = request.page.offset as usize;
@@ -1274,17 +1334,15 @@ impl CliIndex {
             .into_iter()
             .skip(offset)
             .take(limit)
-            .map(|(message_id, folder_id)| {
-                IndexMatch {
-                    message_id,
-                    folder_id,
-                    metadata: IndexMatchMetadata {
-                        match_source: MatchSource::Indexed,
-                        score: None,
-                        matched_fields: vec![IndexFilterField::Body],
-                        snippet: None,
-                    },
-                }
+            .map(|(message_id, folder_id)| IndexMatch {
+                message_id,
+                folder_id,
+                metadata: IndexMatchMetadata {
+                    match_source: MatchSource::Indexed,
+                    score: None,
+                    matched_fields: vec![FilterField::Body],
+                    snippet: None,
+                },
             })
             .collect::<Vec<_>>();
         let segments = entry
@@ -1298,10 +1356,10 @@ impl CliIndex {
         Ok(IndexQueryResult {
             mailbox_id: request.mailbox_id,
             query: request.clone(),
+            returned: matches.len(),
             matches,
             segments,
             total,
-            returned: matches.len(),
             deterministic: request.deterministic,
         })
     }
@@ -1328,7 +1386,12 @@ fn normalize_query_terms(query: &str) -> Vec<String> {
 
 fn selected_search_fields(raw: &[String]) -> Vec<SearchFieldSpec> {
     let normalized = if raw.is_empty() {
-        vec!["subject".to_string(), "sender".to_string(), "body".to_string(), "folder".to_string()]
+        vec![
+            "subject".to_string(),
+            "sender".to_string(),
+            "body".to_string(),
+            "folder".to_string(),
+        ]
     } else {
         raw.iter().map(|value| value.to_ascii_lowercase()).collect()
     };
@@ -1382,7 +1445,11 @@ impl SearchFieldSpec {
                 .get(&message.folder_id)
                 .cloned()
                 .unwrap_or_default(),
-            "body" => message.body.as_ref().and_then(|body| body.content_ref.clone()).unwrap_or_default(),
+            "body" => message
+                .body
+                .as_ref()
+                .and_then(|body| body.content_ref.clone())
+                .unwrap_or_default(),
             "has_attachment" => message.has_attachments.to_string(),
             "size" => message.size.to_string(),
             _ => String::new(),
@@ -1457,33 +1524,15 @@ fn snippet_for_terms(haystack: &str, terms: &[String]) -> Option<String> {
     None
 }
 
-fn index_field_to_core(field: IndexFilterField) -> FilterField {
-    match field {
-        IndexFilterField::Subject => FilterField::Subject,
-        IndexFilterField::Sender => FilterField::Sender,
-        IndexFilterField::Recipient => FilterField::Recipient,
-        IndexFilterField::Folder => FilterField::Folder,
-        IndexFilterField::Body => FilterField::Body,
-        IndexFilterField::HasAttachment => FilterField::HasAttachment,
-        IndexFilterField::Size => FilterField::Size,
-        IndexFilterField::Id => FilterField::Id,
-        IndexFilterField::SentAt => FilterField::SentAt,
-        IndexFilterField::ReceivedAt => FilterField::ReceivedAt,
-        IndexFilterField::ModifiedAt => FilterField::ModifiedAt,
-        IndexFilterField::MessageClass => FilterField::MessageClass,
-        IndexFilterField::Raw(value) => FilterField::Raw(value),
-    }
-}
-
 fn to_core_command(cli: &Cli, context: &GlobalContext) -> CoreResult<CoreCommand> {
-    let shared = |options: &SharedOptions| -> SharedCommandOptions { options.into_core(context.output) };
+    let shared = |options: &SharedOptions| -> SharedCommandOptions {
+        options.clone().into_core(context.output)
+    };
     Ok(match &cli.command {
-        CliCommand::Info { source, options } => {
-            CoreCommand::Info(InfoCommand {
-                source: source.clone(),
-                options: shared(options),
-            })
-        }
+        CliCommand::Info { source, options } => CoreCommand::Info(InfoCommand {
+            source: source.clone(),
+            options: shared(options),
+        }),
         CliCommand::Folders {
             source,
             folder,
@@ -1638,10 +1687,12 @@ fn map_parser_error(error: ParserError) -> CoreError {
         ParserError::BackendExhausted { path, attempts } => {
             let details = attempts
                 .into_iter()
-                .map(|attempt| format!(
-                    "{} ({:?}): {}",
-                    attempt.backend_name, attempt.source, attempt.error
-                ))
+                .map(|attempt| {
+                    format!(
+                        "{} ({:?}): {}",
+                        attempt.backend_name, attempt.source, attempt.error
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("; ");
             CoreError::Parse {
@@ -1656,13 +1707,15 @@ fn map_parser_error(error: ParserError) -> CoreError {
 fn print_command_result(result: &CommandResult) -> CoreResult<()> {
     match result.output {
         OutputFormat::Json => {
-            let text = to_string_pretty(&result.payload)
-                .map_err(|error| CoreError::invalid_input(format!("failed to render json output: {error}")))?;
+            let text = to_string_pretty(&result.payload).map_err(|error| {
+                CoreError::invalid_input(format!("failed to render json output: {error}"))
+            })?;
             println!("{text}");
         }
         OutputFormat::Jsonl | OutputFormat::Ndjson => {
-            let text = to_string(&result.payload)
-                .map_err(|error| CoreError::invalid_input(format!("failed to render jsonl output: {error}")))?;
+            let text = to_string(&result.payload).map_err(|error| {
+                CoreError::invalid_input(format!("failed to render jsonl output: {error}"))
+            })?;
             println!("{text}");
         }
         OutputFormat::Table => render_table_payload(&result.payload)?,
@@ -1696,7 +1749,11 @@ fn render_table_payload(payload: &CommandPayload) -> CoreResult<()> {
                 println!("folder: {}", folder_id);
             }
             for message in &result.messages {
-                println!("{} {}", message.id, message.subject.clone().unwrap_or_default());
+                println!(
+                    "{} {}",
+                    message.id,
+                    message.subject.clone().unwrap_or_default()
+                );
             }
             println!("has_more: {}", result.page.has_more);
         }
@@ -1709,7 +1766,10 @@ fn render_table_payload(payload: &CommandPayload) -> CoreResult<()> {
                 result.hits.len()
             );
             for hit in &result.hits {
-                println!("{} {:?} {:?}", hit.message_id, hit.folder_id, hit.match_source);
+                println!(
+                    "{} {:?} {:?}",
+                    hit.message_id, hit.folder_id, hit.match_source
+                );
             }
             println!("returned: {}", result.returned);
             println!("has_more: {}", result.page.has_more);
@@ -1838,12 +1898,19 @@ fn map_ui_to_core(command: &UiShellCommand, bind_source: &str) -> CoreResult<Cor
 
     match command.kind {
         UiCommandKind::Info => Ok(CoreCommand::Info(InfoCommand {
-            source: args.first().map(PathBuf::from).unwrap_or_else(|| PathBuf::from(bind_source)),
+            source: args
+                .first()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(bind_source)),
             options: shared.clone(),
         })),
         UiCommandKind::Folders => {
             let source = with_base_source(args.first());
-            let folder = if args.len() > 1 { Some(args[1].clone()) } else { None };
+            let folder = if args.len() > 1 {
+                Some(args[1].clone())
+            } else {
+                None
+            };
             Ok(CoreCommand::Folders(pst_pst_pst_core::FoldersCommand {
                 source,
                 folder,
@@ -1852,7 +1919,11 @@ fn map_ui_to_core(command: &UiShellCommand, bind_source: &str) -> CoreResult<Cor
         }
         UiCommandKind::Messages => {
             let source = with_base_source(args.first());
-            let folder = if args.len() > 1 { Some(args[1].clone()) } else { None };
+            let folder = if args.len() > 1 {
+                Some(args[1].clone())
+            } else {
+                None
+            };
             Ok(CoreCommand::Messages(pst_pst_pst_core::MessagesCommand {
                 source,
                 folder,
@@ -1882,16 +1953,14 @@ fn map_ui_to_core(command: &UiShellCommand, bind_source: &str) -> CoreResult<Cor
         }
         UiCommandKind::Extract => {
             if args.is_empty() {
-                return Err(to_core_error("extract expects a message id or attachment id"));
+                return Err(to_core_error(
+                    "extract expects a message id or attachment id",
+                ));
             }
             let (source, first, second) = if args.len() == 1 {
                 (PathBuf::from(bind_source), Some(&args[0]), None)
             } else {
-                (
-                    PathBuf::from(&args[0]),
-                    args.get(1),
-                    args.get(2),
-                )
+                (PathBuf::from(&args[0]), args.get(1), args.get(2))
             };
             Ok(CoreCommand::Extract(pst_pst_pst_core::ExtractCommand {
                 source,
@@ -1903,7 +1972,9 @@ fn map_ui_to_core(command: &UiShellCommand, bind_source: &str) -> CoreResult<Cor
         }
         UiCommandKind::Export => {
             if args.len() < 2 {
-                return Err(to_core_error("export expects: <source> <out> [message-id...]"));
+                return Err(to_core_error(
+                    "export expects: <source> <out> [message-id...]",
+                ));
             }
             Ok(CoreCommand::Export(ExportCommand {
                 source: PathBuf::from(&args[0]),
@@ -1936,7 +2007,10 @@ fn map_ui_to_core(command: &UiShellCommand, bind_source: &str) -> CoreResult<Cor
             Ok(CoreCommand::Watch(WatchCommand {
                 dir,
                 pattern: None,
-                on_changed: args.get(1).cloned().unwrap_or_else(|| "echo {path}".to_string()),
+                on_changed: args
+                    .get(1)
+                    .cloned()
+                    .unwrap_or_else(|| "echo {path}".to_string()),
                 options: shared,
             }))
         }
@@ -1953,9 +2027,18 @@ fn discover_files(base: &Path, pattern: &str) -> CoreResult<HashMap<PathBuf, u64
         ));
     }
     let mut discovered = HashMap::new();
-    for entry in std::fs::read_dir(base)
-        .map_err(|error| CoreError::io(Some(base.to_path_buf()), format!("read dir failed: {error}")))? {
-        let entry = entry.map_err(|error| CoreError::io(Some(base.to_path_buf()), format!("dir entry failed: {error}")))?;
+    for entry in std::fs::read_dir(base).map_err(|error| {
+        CoreError::io(
+            Some(base.to_path_buf()),
+            format!("read dir failed: {error}"),
+        )
+    })? {
+        let entry = entry.map_err(|error| {
+            CoreError::io(
+                Some(base.to_path_buf()),
+                format!("dir entry failed: {error}"),
+            )
+        })?;
         let path = entry.path();
         if !path.is_file() {
             continue;
@@ -2001,7 +2084,14 @@ fn matches_pattern(file_name: &str, pattern: &str) -> bool {
 fn render_on_changed_template(command: &str, path: &Path) -> String {
     command
         .replace("{path}", path.display().to_string().as_str())
-        .replace("{dir}", path.parent().unwrap_or(Path::new(".")).display().to_string().as_str())
+        .replace(
+            "{dir}",
+            path.parent()
+                .unwrap_or(Path::new("."))
+                .display()
+                .to_string()
+                .as_str(),
+        )
 }
 
 fn run_on_changed(raw_command: &str) -> CoreResult<()> {
