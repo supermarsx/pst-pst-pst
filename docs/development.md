@@ -13,7 +13,9 @@ read-only reader to the library rather than using its generic writable-open help
 
 The CLI integration test uses a real empty PST to exercise metadata, folder listing,
 no-result search and read-only source handling. CI builds the binary for Linux,
-macOS and Windows (x64 and ARM64), and smoke-tests the executable from each archive.
+macOS and Windows (x64 and ARM64), and smoke-tests the executable from each archive. The Windows builds install and remove
+both the MSI and Setup EXE. Linux runs the AppImage and installs and removes the DEB. Release CI requires
+all six archives and eight Windows/Linux packages before issuing SHA-256 checksums.
 
 The parser, index, export and terminal UI prototype crates remain in the workspace.
 They are not part of the production CLI path and should not be used as evidence of

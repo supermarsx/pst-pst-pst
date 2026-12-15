@@ -9,7 +9,9 @@ A small, native Rust command-line tool for browsing and searching **Unicode Outl
 
 ## Quick start
 
-Download the archive for your platform and CPU from [GitHub Releases](https://github.com/supermarsx/pst-pst-pst/releases), verify it against the release's `SHA256SUMS.txt`, and extract it. Run the binary from a terminal (`pst-pst-pst.exe` on Windows).
+Get [a package from Releases](https://github.com/supermarsx/pst-pst-pst/releases) for your system and CPU (x64 or ARM64). Choose Windows Setup EXE or MSI, Linux AppImage or DEB, or a portable archive for Windows, Linux, or macOS. Verify the SHA-256 before running it.
+
+See the [install guide](docs/install.md) for the Windows executable path, Linux commands, and portable options. PST PST PST runs in a terminal; there is no graphical mailbox window.
 
 ```sh
 pst-pst-pst info archive.pst

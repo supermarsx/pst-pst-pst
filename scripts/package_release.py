@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -133,17 +134,69 @@ def build_archive(target):
         print(actual.strip(), archive.name)
 
 
+def installer_names(version, target):
+    stem = f"{PRODUCT}-v{version}-{target}"
+    if "windows" in target:
+        return (f"{stem}.msi", f"{stem}-setup.exe")
+    if "linux" in target:
+        return (f"{stem}.AppImage", f"{stem}.deb")
+    return ()
+
+
+def verify_installer(file, target, version):
+    with file.open("rb") as stream:
+        header = stream.read(20)
+        if file.suffix == ".msi":
+            valid = header.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+        elif file.suffix == ".exe":
+            valid = len(header) == 20 and header.startswith(b"MZ")
+            if valid:
+                stream.seek(0x3C)
+                offset = stream.read(4)
+                valid = len(offset) == 4
+                if valid:
+                    stream.seek(struct.unpack("<I", offset)[0])
+                    valid = stream.read(4) == b"PE\0\0"
+        elif file.suffix == ".AppImage":
+            machine_id = 183 if target.startswith("aarch64") else 62
+            valid = (
+                len(header) == 20
+                and header.startswith(b"\x7fELF\x02\x01")
+                and header[8:11] == b"AI\x02"
+                and struct.unpack("<H", header[18:20])[0] == machine_id
+            )
+        elif file.suffix == ".deb":
+            valid = header.startswith(b"!<arch>\n")
+        else:
+            valid = False
+    if not valid:
+        raise ValueError(f"Invalid installer format or architecture: {file.name}")
+    if file.suffix == ".deb":
+        expected_arch = "arm64" if target.startswith("aarch64") else "amd64"
+        for field, expected in (("Architecture", expected_arch), ("Version", version)):
+            actual = subprocess.check_output(["dpkg-deb", "-f", file, field], text=True).strip()
+            if actual != expected:
+                raise ValueError(f"Unexpected DEB {field}: {file.name}: {actual}")
+
+
 def verify():
     version = release_version()
     expected = {archive_name(version, target): target for target in TARGETS}
+    installers = {
+        filename: target
+        for target in TARGETS
+        for filename in installer_names(version, target)
+    }
     files = {path.name: path for path in DIST.iterdir() if path.name != "SHA256SUMS.txt"}
-    if set(files) != set(expected) or any(not path.is_file() for path in files.values()):
-        raise ValueError(f"Release archives do not match the six expected targets: {sorted(files)}")
+    if set(files) != set(expected) | set(installers) or any(
+        path.is_symlink() or not path.is_file() or path.stat().st_size == 0 for path in files.values()
+    ):
+        raise ValueError(f"Release assets do not match the expected matrix: {sorted(files)}")
     hashes = []
-    for name in sorted(expected):
-        path = files[name]
-        contents = read_archive(path, expected[name])
-        if not all(contents.values()):
+    for name, path in sorted(files.items()):
+        if name in installers:
+            verify_installer(path, installers[name], version)
+        elif not all(read_archive(path, expected[name]).values()):
             raise ValueError(f"Empty release archive member: {path}")
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()

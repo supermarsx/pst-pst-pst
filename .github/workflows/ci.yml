@@ -70,6 +70,48 @@ jobs:
       - run: cargo +stable build --locked --release --package pst-pst-pst-cli --bin pst-pst-pst
       - name: Package native CLI and exercise the archived executable
         run: python scripts/package_release.py package ${{ matrix.target }}
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends squashfs-tools
+      - name: Build and verify Linux AppImage and DEB
+        if: runner.os == 'Linux'
+        run: python scripts/package_linux.py ${{ matrix.target }}
+      - name: Smoke-test Linux package-manager install and removal
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb=(release-dist/*.deb)
+          test "${#deb[@]}" = 1
+          fixture=crates/cli/tests/fixtures/empty.pst
+          prior="$(sha256sum -- "$fixture")"
+          version="$(python3 -c 'from scripts.package_release import release_version; print(release_version())')"
+          sudo dpkg -i "${deb[0]}"
+          trap 'sudo dpkg -r pst-pst-pst' EXIT
+          test "$(/usr/bin/pst-pst-pst --version)" = "pst-pst-pst $version"
+          /usr/bin/pst-pst-pst info "$fixture" | python3 -c 'import json,sys; assert json.load(sys.stdin)["format"] == "unicode-pst"'
+          test "$(sha256sum -- "$fixture")" = "$prior"
+          sudo dpkg -r pst-pst-pst
+          trap - EXIT
+          test ! -x /usr/bin/pst-pst-pst
+      - name: Build and smoke-test Windows MSI and Setup EXE
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'pst-wix'
+          dotnet tool install --tool-path $tools wix --version 6.0.2
+          if ($LASTEXITCODE -ne 0) { throw 'WiX installation failed' }
+          $wix = Join-Path $tools 'wix.exe'
+          $inno = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $inno) {
+            $inno = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          }
+          if (-not (Test-Path -LiteralPath $inno -PathType Leaf)) { throw 'Inno Setup compiler is missing' }
+          $version = python -c "import scripts.package_release as p; print(p.release_version())"
+          if ($LASTEXITCODE -ne 0) { throw 'Reading the workspace version failed' }
+          ./scripts/package-windows.ps1 -Target '${{ matrix.target }}' -Version $version -Wix $wix -Inno $inno
       - uses: actions/upload-artifact@v4
         with:
           name: pst-native-${{ matrix.target }}
