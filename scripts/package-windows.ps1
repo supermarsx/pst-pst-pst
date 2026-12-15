@@ -14,6 +14,8 @@ if ($parts[0] -gt 255 -or $parts[1] -gt 255 -or $parts[2] -gt 65535) { throw 'Ve
 $root = Split-Path $PSScriptRoot -Parent
 $arch = if ($Target.StartsWith('aarch64-')) { 'arm64' } else { 'x64' }
 $innoArch = if ($arch -eq 'arm64') { 'arm64' } else { 'x64os' }
+# WiX requires an explicit stable GUID for a per-user component with a registry key path and files.
+$cliComponentGuid = if ($arch -eq 'arm64') { 'CAC47962-F658-4D05-BEA2-C8E13F225950' } else { '2856F9FB-E5C2-481C-B2C4-A35C2D508610' }
 $expected = if ($arch -eq 'arm64') { 0xAA64 } else { 0x8664 }
 $dist = [IO.Directory]::CreateDirectory((Join-Path $root release-dist)).FullName
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('pst-windows-' + [guid]::NewGuid().ToString('N'))
@@ -67,7 +69,7 @@ try {
     $notice = Get-Content -Raw -LiteralPath (Join-Path $root 'crates/cli/license-outlook-pst.txt')
     Set-Content -Encoding utf8 -LiteralPath (Join-Path $stage 'LICENSE.txt') -Value "$license`n`nMicrosoft outlook-pst license`n`n$notice"
 
-    Invoke-Checked $Wix @('build','-arch',$arch,'-d',"Version=$Version",'-d',"Payload=$stage",'-o',$msi,
+    Invoke-Checked $Wix @('build','-arch',$arch,'-d',"Version=$Version",'-d',"Payload=$stage",'-d',"CliComponentGuid=$cliComponentGuid",'-o',$msi,
         (Join-Path $root 'packaging/windows/pst-pst-pst.wxs'))
     Invoke-Checked $Inno @("/DPstVersion=$Version","/DPstArchitecture=$innoArch","/DPstPayload=$stage",
         "/DPstOutput=$dist","/DPstBasename=$stem-setup",(Join-Path $root 'packaging/windows/pst-pst-pst.iss'))

@@ -11,7 +11,7 @@ A small, native Rust command-line tool for browsing and searching **Unicode Outl
 
 Get [a package from Releases](https://github.com/supermarsx/pst-pst-pst/releases) for your system and CPU (x64 or ARM64). Choose Windows Setup EXE or MSI, Linux AppImage or DEB, or a portable archive for Windows, Linux, or macOS. Verify the SHA-256 before running it.
 
-See the [install guide](docs/install.md) for the Windows executable path, Linux commands, and portable options. PST PST PST runs in a terminal; there is no graphical mailbox window.
+See the [install guide](https://github.com/supermarsx/pst-pst-pst/blob/main/docs/install.md) for the Windows executable path, Linux commands, and portable options. PST PST PST runs in a terminal; there is no graphical mailbox window.
 
 ```sh
 pst-pst-pst info archive.pst
@@ -33,4 +33,4 @@ Use an ID printed by `search` or `messages` from the **same archive**. Folder pa
 
 Use a closed archive or a filesystem snapshot rather than reading a file Outlook is actively writing. Exported JSON contains message data in plain text; protect it like the original archive. An interrupted or failed export may leave a partial output file.
 
-[Documentation](https://supermarsx.github.io/pst-pst-pst/) · [Build and release notes](docs/development.md) · [MIT license](license)
+[Documentation](https://supermarsx.github.io/pst-pst-pst/) · [Build and release notes](https://github.com/supermarsx/pst-pst-pst/blob/main/docs/development.md) · [MIT license](license)

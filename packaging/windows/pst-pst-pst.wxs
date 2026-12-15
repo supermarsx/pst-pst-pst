@@ -5,7 +5,7 @@
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="InstallFolder" Name="pst-pst-pst-msi">
-        <Component Id="Cli" Guid="*">
+        <Component Id="Cli" Guid="$(CliComponentGuid)">
           <File Id="Exe" Source="$(Payload)\pst-pst-pst.exe" />
           <File Id="Notice" Source="$(Payload)\LICENSE.txt" />
           <RegistryValue Root="HKCU" Key="Software\supermarsx\pst-pst-pst-msi"
