@@ -6,6 +6,14 @@ import package_release as release
 
 
 class PackageTests(unittest.TestCase):
+    def test_usage_accepts_platform_executable_names(self):
+        for command in ("pst-pst-pst", "pst-pst-pst.exe"):
+            self.assertTrue(release.cli_help_is_valid(
+                f"Preview CLI\n\nUsage: {command} [OPTIONS] <COMMAND>\n\nCommands:\n  info"
+            ))
+        self.assertFalse(release.cli_help_is_valid("Usage: other.exe [OPTIONS]\nCommands:"))
+        self.assertFalse(release.cli_help_is_valid("Usage: pst-pst-pst.exe [OPTIONS]"))
+
     def test_round_trip_and_reproducibility(self):
         for target in release.TARGETS:
             with self.subTest(target=target), tempfile.TemporaryDirectory() as temp:

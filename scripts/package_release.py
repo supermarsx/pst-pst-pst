@@ -81,6 +81,12 @@ def read_archive(archive, target):
         return {entry.name: source.extractfile(entry).read() for entry in entries}
 
 
+def cli_help_is_valid(text):
+    # Clap may include the executable suffix on Windows.
+    usage = rf"^Usage:[ \t]+{re.escape(PRODUCT)}(?:\.exe)?[ \t]+\["
+    return re.search(usage, text, re.MULTILINE | re.IGNORECASE) is not None and "Commands:" in text
+
+
 def build_archive(target):
     facts = subprocess.check_output(["rustc", "+stable", "-vV"], text=True)
     if f"host: {target}" not in facts.splitlines():
@@ -107,8 +113,8 @@ def build_archive(target):
         if actual.strip() != f"{PRODUCT} {version}":
             raise ValueError(f"Unexpected executable version: {actual}")
         help_text = subprocess.check_output([unpacked, "--help"], text=True, timeout=30)
-        if "Usage:" not in help_text or f"{PRODUCT} [" not in help_text:
-            raise ValueError("Archived binary did not present CLI help.")
+        if not cli_help_is_valid(help_text):
+            raise ValueError(f"Archived binary did not present CLI help: {help_text[:500]!r}")
         print(actual.strip(), archive.name)
 
 
