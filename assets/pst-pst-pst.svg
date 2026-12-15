@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">A running cat on an envelope</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#162137"/>
+  <rect x="12" y="35" width="40" height="19" rx="4" fill="#edf6ff"/>
+  <path d="m14 38 16 11a3.5 3.5 0 0 0 4 0l16-11" fill="none" stroke="#6983a9" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24 28c-7 1-12-3-12-9 0-3 2-6 5-7" fill="none" stroke="#ffa759"
+        stroke-width="4" stroke-linecap="round"/>
+  <path d="M21 27c4-5 10-7 17-6l2-8 5 5 5-2 2 7 4 4c0 3-4 5-9 4l-3-1 6 6a2.1 2.1 0 0 1-3 3l-10-7-7 1-6 6a2.1 2.1 0 0 1-3-3l3-4-7 1a2 2 0 0 1-.5-4z"
+        fill="#ffa759"/>
+  <circle cx="49" cy="24" r="1.25" fill="#162137"/>
+</svg>

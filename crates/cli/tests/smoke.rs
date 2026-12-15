@@ -1,66 +1,53 @@
-use std::process::Command;
+use std::{fs, path::PathBuf, process::Command};
 
-fn cli() -> Command {
+fn fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/empty.pst")
+}
+
+fn run(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_pst-pst-pst"))
-}
-
-#[test]
-fn cli_reports_workspace_version() {
-    let output = cli().arg("--version").output().expect("launch CLI");
-    assert!(output.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout).trim(),
-        format!("pst-pst-pst {}", env!("CARGO_PKG_VERSION"))
-    );
-}
-
-#[test]
-fn missing_input_is_a_failure_not_an_empty_report() {
-    let missing = std::env::temp_dir().join(format!(
-        "pst-pst-pst-{}-missing-test-input.pst",
-        std::process::id()
-    ));
-    assert!(!missing.exists());
-    let output = cli()
-        .args(["--output", "json", "info"])
-        .arg(missing)
+        .args(args)
         .output()
-        .expect("launch CLI");
+        .unwrap()
+}
+
+#[test]
+fn real_pst_is_opened_read_only_and_lists_real_folders() {
+    let source = fixture();
+    let before = fs::read(&source).unwrap();
+    let source = source.to_str().unwrap();
+    let info = run(&["info", source]);
+    assert!(
+        info.status.success(),
+        "{}",
+        String::from_utf8_lossy(&info.stderr)
+    );
+    let info: serde_json::Value = serde_json::from_slice(&info.stdout).unwrap();
+    assert_eq!(info["format"], "unicode-pst");
+    let folders = run(&["folders", source]);
+    assert!(
+        folders.status.success(),
+        "{}",
+        String::from_utf8_lossy(&folders.stderr)
+    );
+    let folders = String::from_utf8(folders.stdout).unwrap();
+    assert!(folders.lines().any(|row| row.contains("Deleted Items")));
+    let hits = run(&["search", source, "-q", "unmatched-7a8eebc3"]);
+    assert!(
+        hits.status.success(),
+        "{}",
+        String::from_utf8_lossy(&hits.stderr)
+    );
+    assert!(hits.stdout.is_empty());
+    let overwrite = run(&["export", source, "--out", source]);
+    assert!(!overwrite.status.success());
+    assert_eq!(fs::read(source).unwrap(), before);
+}
+
+#[test]
+fn unsupported_archive_is_an_error_not_fake_mail() {
+    let output = run(&["messages", "missing.ost"]);
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("command failed"));
-}
-
-#[test]
-fn command_models_keep_required_paths_and_preserve_explicit_modes() {
-    use pst_pst_pst_common::{InfoCommand, RuntimeConfig, SearchMode};
-    assert!(serde_json::from_str::<InfoCommand>("{}").is_err());
-    let info: InfoCommand = serde_json::from_str(r#"{"file":"sample.pst"}"#).unwrap();
-    assert_eq!(info.file.to_str(), Some("sample.pst"));
-    let runtime: RuntimeConfig = serde_json::from_str(r#"{"search_mode":"hybrid"}"#).unwrap();
-    assert_eq!(runtime.search_mode, SearchMode::Hybrid);
-}
-
-#[test]
-fn preview_metadata_is_marked_degraded_and_source_is_read_only() {
-    let dir =
-        std::env::temp_dir().join(format!("pst-pst-pst-{}-preview-smoke", std::process::id()));
-    std::fs::create_dir(&dir).expect("create isolated fixture directory");
-    let file = dir.join("synthetic.pst");
-    let bytes = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1 synthetic preview fixture";
-    std::fs::write(&file, bytes).expect("write fixture");
-    let output = cli().args(["--output", "json", "info"]).arg(&file).output();
-    let after = std::fs::read(&file);
-    std::fs::remove_dir_all(&dir).expect("remove fixture");
-    let output = output.expect("launch CLI");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(after.expect("read untouched fixture"), bytes);
-    let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(response["Mailbox"]["container_format"], "Pst");
-    assert_eq!(response["Mailbox"]["state"], "Degraded");
-    assert_eq!(response["Mailbox"]["is_read_only"], true);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("OST and MSG are not read"));
 }

@@ -4,6 +4,7 @@ import argparse
 import gzip
 import hashlib
 import io
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -83,7 +84,7 @@ def read_archive(archive, target):
 
 def cli_help_is_valid(text):
     # Clap may include the executable suffix on Windows.
-    usage = rf"^Usage:[ \t]+{re.escape(PRODUCT)}(?:\.exe)?[ \t]+\["
+    usage = rf"^Usage:[ \t]+{re.escape(PRODUCT)}(?:\.exe)?[ \t]+(?:\[OPTIONS\][ \t]+)?<COMMAND>"
     return re.search(usage, text, re.MULTILINE | re.IGNORECASE) is not None and "Commands:" in text
 
 
@@ -98,7 +99,11 @@ def build_archive(target):
     archive = DIST / archive_name(version, target)
     files = {
         name: binary.read_bytes(),
-        "LICENSE": (ROOT / "license").read_bytes(),
+        "LICENSE": (
+            (ROOT / "license").read_bytes()
+            + b"\n\nMicrosoft outlook-pst license\n\n"
+            + (ROOT / "crates" / "cli" / "license-outlook-pst.txt").read_bytes()
+        ),
         "README.md": (ROOT / "readme.md").read_bytes(),
     }
     write_archive(archive, target, files)
@@ -115,6 +120,16 @@ def build_archive(target):
         help_text = subprocess.check_output([unpacked, "--help"], text=True, timeout=30)
         if not cli_help_is_valid(help_text):
             raise ValueError(f"Archived binary did not present CLI help: {help_text[:500]!r}")
+        fixture = ROOT / "crates" / "cli" / "tests" / "fixtures" / "empty.pst"
+        snapshot = hashlib.sha256(fixture.read_bytes()).digest()
+        info = subprocess.check_output([unpacked, "info", fixture], text=True, timeout=30)
+        folders = subprocess.check_output([unpacked, "folders", fixture], text=True, timeout=30)
+        if json.loads(info)["format"] != "unicode-pst":
+            raise ValueError("Archived binary could not read the PST fixture")
+        if not any(json.loads(row)["path"] == "/Deleted Items" for row in folders.splitlines()):
+            raise ValueError("Archived binary did not find the fixture's Deleted Items folder")
+        if hashlib.sha256(fixture.read_bytes()).digest() != snapshot:
+            raise ValueError("Archived binary changed the source PST bytes")
         print(actual.strip(), archive.name)
 
 

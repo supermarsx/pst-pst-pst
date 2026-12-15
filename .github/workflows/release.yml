@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           tag=$(python3 scripts/package_release.py verify)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - name: Stage and publish one early preview for this version
+      - name: Stage and publish one MVP release for this version
         if: steps.candidate.outputs.eligible == 'true'
         env:
           TAG: ${{ steps.release.outputs.tag }}
@@ -94,8 +94,8 @@ jobs:
           fi
           gh release create "$TAG" release-dist/pst-pst-pst-v* release-dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --prerelease \
-            --title "PST PST PST $TAG early preview" \
-            --notes "Early preview, not production-ready. Installer-free archives were built and smoke-tested in PST CI run $CI_RUN_ID. Full mailbox parser and export compatibility are not certified."
+            --title "PST PST PST $TAG" \
+            --notes "Read-only Unicode Outlook PST browsing, text search, and JSON exports. OST, MSG, archive repair and attachment extraction are not supported. Installer-free archives were built and tested against a real PST fixture in CI run $CI_RUN_ID."
           head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           if [ "$head" != "$SOURCE_SHA" ]; then
             echo "::warning::main changed during upload; discarding this run’s unpublished draft."
