@@ -1,5 +1,7 @@
 # Browse, search and export a PST
 
+For copy-and-paste examples grouped by task, see the [cheat sheet](cheat-sheet.md).
+
 Start with a closed Unicode PST or a read-only snapshot. An archive that Outlook
 is actively changing may produce inconsistent results. There is no password recovery.
 

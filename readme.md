@@ -33,4 +33,4 @@ Use an ID printed by `search` or `messages` from the **same archive**. Folder pa
 
 Use a closed archive or a filesystem snapshot rather than reading a file Outlook is actively writing. Exported JSON contains message data in plain text; protect it like the original archive. An interrupted or failed export may leave a partial output file.
 
-[Documentation](https://supermarsx.github.io/pst-pst-pst/) · [Build and release notes](https://github.com/supermarsx/pst-pst-pst/blob/main/docs/development.md) · [MIT license](license)
+[Documentation](https://supermarsx.github.io/pst-pst-pst/) · [Cheat sheet](https://supermarsx.github.io/pst-pst-pst/cheat-sheet.html) · [Build and release notes](https://github.com/supermarsx/pst-pst-pst/blob/main/docs/development.md) · [MIT license](license)

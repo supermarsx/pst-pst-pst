@@ -40,7 +40,10 @@ pre { padding: .85rem; overflow: auto; }
 pre code { padding: 0; }
 th, td { padding: .45rem .65rem; border: 1px solid var(--line); }
 table { border-collapse: collapse; }
-img { max-width: 100%; }
+img { max-width: 100%; height: auto; }
+figure { margin: 1rem 0; }
+figure img { display: block; border-radius: .55rem; }
+figcaption { margin-top: .5rem; color: var(--muted); font-size: .9rem; }
 @media (max-width: 720px) {
   .layout { grid-template-columns: 1fr; gap: 1rem; padding-top: 1rem; }
   nav ul { display: flex; flex-wrap: wrap; }

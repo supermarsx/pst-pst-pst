@@ -13,6 +13,7 @@ PAGES = {
     "index": ("Overview", DOCS / "site/index.md"),
     "install": ("Install", DOCS / "install.md"),
     "usage": ("Command guide", DOCS / "usage.md"),
+    "cheat-sheet": ("Cheat sheet", DOCS / "cheat-sheet.md"),
     "development": ("Development", DOCS / "development.md"),
     "roadmap": ("Roadmap", DOCS / "roadmap.md"),
     "specification": ("Design specification", ROOT / "spec.md"),
@@ -27,6 +28,7 @@ def render(output):
     output.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(DOCS / "site/style.css", output / "style.css")
     shutil.copyfile(ROOT / "assets/pst-pst-pst.svg", output / "icon.svg")
+    shutil.copytree(DOCS / "site/images", output / "images", dirs_exist_ok=True)
     for route, (title, source) in PAGES.items():
         relative = "../" * route.count("/")
         body = subprocess.run(
