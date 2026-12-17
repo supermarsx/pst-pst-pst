@@ -10,7 +10,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 PAGES = {
-    "index": ("Overview", DOCS / "site/index.md"),
+    "index": ("Overview", DOCS / "index.md"),
     "install": ("Install", DOCS / "install.md"),
     "usage": ("Command guide", DOCS / "usage.md"),
     "cheat-sheet": ("Cheat sheet", DOCS / "cheat-sheet.md"),
@@ -28,7 +28,7 @@ def render(output):
     output.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(DOCS / "site/style.css", output / "style.css")
     shutil.copyfile(ROOT / "assets/pst-pst-pst.svg", output / "icon.svg")
-    shutil.copytree(DOCS / "site/images", output / "images", dirs_exist_ok=True)
+    shutil.copytree(DOCS / "site/images", output / "site/images", dirs_exist_ok=True)
     for route, (title, source) in PAGES.items():
         relative = "../" * route.count("/")
         body = subprocess.run(
