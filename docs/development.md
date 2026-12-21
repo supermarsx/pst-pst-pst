@@ -21,3 +21,19 @@ The parser, index, export and terminal UI prototype crates remain in the workspa
 They are not part of the production CLI path and should not be used as evidence of
 working OST, MSG, indexed search or attachment support. Historical plans are in the
 [roadmap](roadmap.md).
+
+## Regenerate the branch-based Pages fallback
+
+The Markdown files are authoritative. GitHub Actions also builds them for Pages.
+For a repository using branch-based Pages from `/docs`, regenerate the checked-in
+HTML and local search assets after edits:
+
+```sh
+staging="$(mktemp -d)"
+python3 scripts/build-docs.py "$staging"
+cp -R "$staging"/. docs/
+```
+
+Leave `docs/.nojekyll` in place so the static HTML and simulator are served
+without a second Markdown/Jekyll build. Do not copy real PST files, exports, or
+local archive names into either site.

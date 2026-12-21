@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="search-index.js"></script>
+  <script defer src="guide.js"></script>
+  <title>Development · pst-pst-pst</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="index.html"><img src="icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root=""><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="index.html">Overview</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="usage.html">Command guide</a></li>
+<li><a href="cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="simulator.html">CLI simulator</a></li>
+<li><a href="development.html" aria-current=page>Development</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="specification.html">Design specification</a></li>
+<li><a href="implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="execution-log.html">Engineering log</a></li>
+<li><a href="adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><h1 id="development">Development</h1>
+<p>Build with Rust 1.89 or newer:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> build <span class="at">--locked</span> <span class="at">--release</span> <span class="at">-p</span> pst-pst-pst-cli</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> test <span class="at">--locked</span> <span class="at">--workspace</span> <span class="at">--all-features</span></span></code></pre></div>
+<p>The released command lives in <code>crates/cli</code>. It reads Unicode PST files with Microsoft’s MIT-licensed <code>outlook-pst</code> library. Its adapter uses <code>File::open</code> and passes a read-only reader to the library rather than using its generic writable-open helper.</p>
+<p>The CLI integration test uses a real empty PST to exercise metadata, folder listing, no-result search and read-only source handling. CI builds the binary for Linux, macOS and Windows (x64 and ARM64), and smoke-tests the executable from each archive. The Windows builds install and remove both the MSI and Setup EXE. Linux runs the AppImage and installs and removes the DEB. Release CI requires all six archives and eight Windows/Linux packages before issuing SHA-256 checksums.</p>
+<p>The parser, index, export and terminal UI prototype crates remain in the workspace. They are not part of the production CLI path and should not be used as evidence of working OST, MSG, indexed search or attachment support. Historical plans are in the <a href="roadmap.html">roadmap</a>.</p>
+<h2 id="regenerate-the-branch-based-pages-fallback">Regenerate the branch-based Pages fallback</h2>
+<p>The Markdown files are authoritative. GitHub Actions also builds them for Pages. For a repository using branch-based Pages from <code>/docs</code>, regenerate the checked-in HTML and local search assets after edits:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">staging</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$(</span><span class="fu">mktemp</span> <span class="at">-d</span><span class="va">)</span><span class="st">&quot;</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/build-docs.py <span class="st">&quot;</span><span class="va">$staging</span><span class="st">&quot;</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> <span class="at">-R</span> <span class="st">&quot;</span><span class="va">$staging</span><span class="st">&quot;</span>/. docs/</span></code></pre></div>
+<p>Leave <code>docs/.nojekyll</code> in place so the static HTML and simulator are served without a second Markdown/Jekyll build. Do not copy real PST files, exports, or local archive names into either site.</p>
+<h2 id="preview-the-docs">Preview the docs</h2><p>Install Python 3 and Pandoc, then run these commands from the repository root:</p><pre><code>python3 scripts/build-docs.py _site
+python3 -m http.server 8000 --directory _site</code></pre><p>Open <a href="http://localhost:8000/">localhost:8000</a>. Do not commit the generated site.</p></main>
+  </div>
+</body>
+</html>

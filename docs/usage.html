@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="search-index.js"></script>
+  <script defer src="guide.js"></script>
+  <title>Command guide · pst-pst-pst</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="index.html"><img src="icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root=""><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="index.html">Overview</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="usage.html" aria-current=page>Command guide</a></li>
+<li><a href="cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="simulator.html">CLI simulator</a></li>
+<li><a href="development.html">Development</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="specification.html">Design specification</a></li>
+<li><a href="implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="execution-log.html">Engineering log</a></li>
+<li><a href="adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><h1 id="browse-search-and-export-a-pst">Browse, search and export a PST</h1>
+<p>For copy-and-paste examples grouped by task, see the <a href="cheat-sheet.html">cheat sheet</a>.</p>
+<p>Start with a closed Unicode PST or a read-only snapshot. An archive that Outlook is actively changing may produce inconsistent results. There is no password recovery.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> info <span class="st">&quot;archive.pst&quot;</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> folders <span class="st">&quot;archive.pst&quot;</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> messages <span class="st">&quot;archive.pst&quot;</span> <span class="at">--folder</span> <span class="st">&quot;/Inbox&quot;</span> <span class="at">--limit</span> 20</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> search <span class="st">&quot;archive.pst&quot;</span> <span class="at">--query</span> <span class="st">&quot;invoice&quot;</span> <span class="at">--limit</span> 20</span></code></pre></div>
+<p>Folder paths match exactly. Copy one from the <code>folders</code> output. Search is a case-insensitive substring scan of subject, sender, and available plain text. Each output line is a separate JSON value.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> extract <span class="st">&quot;archive.pst&quot;</span> <span class="at">--message-id</span> 2097188 <span class="at">--out</span> message.json</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> export <span class="st">&quot;archive.pst&quot;</span> <span class="at">--folder</span> <span class="st">&quot;/Inbox&quot;</span> <span class="at">--query</span> <span class="st">&quot;invoice&quot;</span> <span class="at">--out</span> invoices.jsonl</span></code></pre></div>
+<p>Substitute a message ID listed by this archive. Extract and export create new files; they refuse to overwrite existing files. An interrupted or errored export may leave a partial output. Keep output files private; their contents are mail data.</p>
+<p>On Windows, a UNC path works with your existing Windows share credentials. On Linux or macOS, supply a path on an SMB share already mounted by the OS. No network share is mounted or authenticated by the application.</p>
+<p>Only Unicode PST is supported. ANSI PST, OST, MSG, attachment extraction, compressed RTF and HTML-only body conversion are outside this version.</p>
+</main>
+  </div>
+</body>
+</html>

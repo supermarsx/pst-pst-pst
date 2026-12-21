@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="search-index.js"></script>
+  <script defer src="guide.js"></script>
+  <title>Design specification · pst-pst-pst</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="index.html"><img src="icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root=""><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="index.html">Overview</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="usage.html">Command guide</a></li>
+<li><a href="cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="simulator.html">CLI simulator</a></li>
+<li><a href="development.html">Development</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="specification.html" aria-current=page>Design specification</a></li>
+<li><a href="implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="execution-log.html">Engineering log</a></li>
+<li><a href="adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><p class="note"><strong>Design notes.</strong> This page may describe planned features. Use the <a href="usage.html">command guide</a> for what works now.</p><h1 id="specification-pst-pst-pst">Specification: <code>pst-pst-pst</code></h1>
+<h2 id="0-vision-and-scope">0. Vision and scope</h2>
+<p><code>pst-pst-pst</code> is a high-performance Rust-native platform for ingesting and operating on Outlook container formats (<code>.pst</code>, <code>.ost</code>, <code>.msg</code>) through one shared execution contract. It provides:</p>
+<ul>
+<li>A scriptable CLI (<code>pst-pst-pst</code>).</li>
+<li>A terminal-native interactive shell surface (<code>pst-pst-pst ui</code>) using the same command contracts.</li>
+<li>Native parser/index/export behavior with no FFI in core paths.</li>
+<li>Multi-threading for heavy CPU and I/O operations by default.</li>
+</ul>
+<p>The intended operators are digital examiners, security teams, SREs, and automation teams that need predictable offline mailbox analysis.</p>
+<h2 id="1-non-negotiable-requirements">1. Non-negotiable requirements</h2>
+<h3 id="11-license-and-distribution">1.1 License and distribution</h3>
+<ul>
+<li>The project is released under the MIT license (<code>license</code>).</li>
+<li>All crates and tooling artifacts inherit this licensing and include license notices where distribution outputs are produced.</li>
+</ul>
+<h3 id="12-no-ffi-policy">1.2 No-FFI policy</h3>
+<ul>
+<li>There must be no hard dependency on COM, MAPI, proprietary runtime SDKs, or runtime bridge crates in parser/index/export/search execution.</li>
+<li>Native code paths must remain pure Rust at runtime.</li>
+<li>FFI-adjacent crates are only allowed if they do not participate in runtime execution and are gated for non-production tooling.</li>
+<li>Build/test workflows must be able to validate policy conformance.</li>
+</ul>
+<h3 id="13-cross-platform-correctness">1.3 Cross-platform correctness</h3>
+<ul>
+<li>Supported hosts: Windows, macOS, Linux.</li>
+<li>Binary behavior must remain deterministic across hosts for equivalent inputs, options, and data.</li>
+<li>Any host-specific fallback behavior is explicit and documented.</li>
+</ul>
+<h3 id="14-multi-threading-baseline">1.4 Multi-threading baseline</h3>
+<ul>
+<li>All compute-heavy and I/O-heavy stages run through thread pools by default.</li>
+<li><code>--single-thread</code> disables parallel scheduling and forces serial deterministic execution for diagnosability.</li>
+</ul>
+<h3 id="15-concurrency-safety">1.5 Concurrency safety</h3>
+<ul>
+<li>All public task runners for index/search/export expose <code>Send + Sync</code> constraints.</li>
+<li>Shared states use message passing or lock-safe structures.</li>
+<li>Bounded backpressure is required where work can outpace consumers.</li>
+</ul>
+<h3 id="16-filename-hygiene">1.6 Filename hygiene</h3>
+<ul>
+<li>New file and directory outputs use lower-case naming patterns where practical.</li>
+<li>Repository documentation filenames are lower-case by convention (<code>spec.md</code>, <code>docs/*.md</code>).</li>
+</ul>
+<h2 id="2-system-architecture">2. System architecture</h2>
+<h3 id="21-domain-layers">2.1 Domain layers</h3>
+<ol type="1">
+<li><strong>CLI layer</strong> (<code>crates/cli</code>) parses commands and delegates into shared application services.</li>
+<li><strong>Core layer</strong> (<code>crates/core</code>) defines stable contracts, identifiers, commands, outputs, and typed errors.</li>
+<li><strong>Parser layer</strong> (<code>crates/parser</code>) normalizes container contents into <code>ParsedStore</code> models.</li>
+<li><strong>Index layer</strong> (<code>crates/index</code>) builds searchable structures and query plans.</li>
+<li><strong>Export layer</strong> (<code>crates/export</code>) performs deterministic materialization to common mailbox formats.</li>
+<li><strong>UI layer</strong> (<code>crates/ui</code>) exposes terminal interactive state synchronized with CLI behavior.</li>
+</ol>
+<h3 id="22-cross-layer-contract">2.2 Cross-layer contract</h3>
+<p>All layers must preserve these invariants:</p>
+<ul>
+<li>A command submitted by UI or CLI maps to a single core command schema.</li>
+<li>Search and export results carry a stable schema across transport surfaces.</li>
+<li>Every non-trivial command returns enough metadata to support retry, reproducibility, and auditing.</li>
+<li>Every command returns a typed completion signal plus per-category error classes.</li>
+</ul>
+<h2 id="3-parser-requirements-pstostmsg">3. Parser requirements (PST/OST/MSG)</h2>
+<h3 id="31-input-discovery-and-backend-selection">3.1 Input discovery and backend selection</h3>
+<ol type="1">
+<li>Input is discovered from extension and signature.</li>
+<li>Backend candidates are generated with confidence scores.</li>
+<li>The backend with strongest confidence is selected unless unsupported/ambiguous.</li>
+<li>Unsupported formats terminate with typed error (<code>unsupported</code> category).</li>
+</ol>
+<p>Supported container mappings:</p>
+<ul>
+<li><code>.pst</code> -&gt; PST backend</li>
+<li><code>.ost</code> -&gt; OST backend</li>
+<li><code>.msg</code> -&gt; MSG backend</li>
+</ul>
+<h3 id="32-parsing-behavior">3.2 Parsing behavior</h3>
+<ul>
+<li>Parse output is normalized into shared core types (<code>Mailbox</code>, <code>Folder</code>, <code>Message</code>, <code>Attachment</code>, <code>ParseEvent</code>).</li>
+<li>Parsing MUST be incremental and recoverable:
+<ul>
+<li>Non-fatal item/corruption errors become warnings.</li>
+<li>Strictness mode controls when recoverables are escalated to terminal errors.</li>
+</ul></li>
+<li>Metadata extraction MUST include IDs, subject, sender/recipients, timestamps, sizes, and folder path when available.</li>
+</ul>
+<h3 id="33-synthetic-parse-behavior">3.3 Synthetic parse behavior</h3>
+<p>When a container is valid but partially unknown, parser MAY emit synthetic diagnostics and synthetic records according to implemented strategy, as long as provenance is explicit in outputs.</p>
+<h3 id="34-output-and-recovery-constraints">3.4 Output and recovery constraints</h3>
+<ul>
+<li>Parser outputs must include parse telemetry and event streams.</li>
+<li>Parse telemetry must distinguish warning/fatal and preserve fault context fields.</li>
+<li>If strict mode is enabled, recoverable faults may still fail according to command policy.</li>
+</ul>
+<h2 id="4-search-and-query-contract">4. Search and query contract</h2>
+<p>Search in this system is designed as a spectrum from low-latency index paths to exact full scans.</p>
+<h3 id="41-modes">4.1 Modes</h3>
+<h4 id="full">full</h4>
+<ul>
+<li>Scan parsed records only.</li>
+<li>Guarantees no index precondition.</li>
+<li>Highest correctness under incomplete index state.</li>
+</ul>
+<h4 id="indexed">indexed</h4>
+<ul>
+<li>Query against prebuilt search records only.</li>
+<li>Requires index availability and configured freshness.</li>
+<li>Lowest latency when healthy.</li>
+</ul>
+<h4 id="hybrid">hybrid</h4>
+<ul>
+<li>Use index candidate generation.</li>
+<li>Verify candidate hits through full-content checks.</li>
+<li>Return mode and source metadata for each hit.</li>
+</ul>
+<h4 id="auto">auto</h4>
+<ul>
+<li>Planner chooses mode based on:
+<ul>
+<li>requested mode constraints,</li>
+<li>index policy,</li>
+<li>freshness,</li>
+<li>include_unindexed flag,</li>
+<li>resource profile.</li>
+</ul></li>
+</ul>
+<h3 id="42-planner-semantics">4.2 Planner semantics</h3>
+<p>The planner MUST expose effective mode in result metadata. Auto-planning rules include:</p>
+<ol type="1">
+<li>If <code>--search-mode full</code>, effective mode is always full.</li>
+<li>If <code>--search-mode indexed</code>, require policy pass or fail fast.</li>
+<li>If <code>--search-mode hybrid</code>, return hybrid when index is present; degrade to full only when explicitly allowed.</li>
+<li>If <code>--search-mode auto</code> and index policy is:
+<ul>
+<li><code>require</code>: must use index and fail if unavailable or stale.</li>
+<li><code>allow</code>: use index when valid, otherwise full.</li>
+<li><code>build</code>: build missing/invalid index before execution.</li>
+<li><code>refresh</code>: rebuild/refresh stale index and continue.</li>
+</ul></li>
+</ol>
+<h3 id="43-query-model">4.3 Query model</h3>
+<ul>
+<li>Query parsing MUST be deterministic with clear error positions on invalid expressions.</li>
+<li>Query language includes field-level operations and boolean composition.</li>
+<li>Result ranking is deterministic in <code>--deterministic</code> mode using stable tie-breakers.</li>
+</ul>
+<h3 id="44-full-text--indexed-parity">4.4 Full-text + indexed parity</h3>
+<p>Both search paths must emit the same result schema and metadata fields. If a hit path differs in source, this is explicit via <code>match_source</code> and <code>source_mode</code> fields. Hybrid mode must preserve correctness against indexed mode by verifying candidates.</p>
+<h2 id="5-index-model">5. Index model</h2>
+<h3 id="51-document-model">5.1 Document model</h3>
+<p>Index documents represent message-level entities with fields:</p>
+<ul>
+<li>identity fields: mailbox, folder, message IDs</li>
+<li>contact fields: sender, recipients, cc/bcc, subject</li>
+<li>temporal fields: received, sent, created</li>
+<li>content fields: subject, body, attachment names</li>
+<li>metadata fields: size, has_attachment, flags, hash, version markers</li>
+</ul>
+<h3 id="52-build-behavior">5.2 Build behavior</h3>
+<ul>
+<li>Builds support incremental updates, idempotent upsert semantics, and deterministic ordering controls.</li>
+<li>Builders use parallel workers when message volume justifies partitioned execution.</li>
+<li>Build state must be observable (<code>queued</code>, <code>running</code>, <code>done</code>, <code>failed</code>) and include elapsed wall time.</li>
+</ul>
+<h3 id="53-storage-and-checkpointing">5.3 Storage and checkpointing</h3>
+<ul>
+<li>Indexes are persisted with generation metadata and optional build fingerprint.</li>
+<li>Stale indexes are detected and handled via policy (<code>refresh</code>/<code>require</code>/<code>build</code>).</li>
+<li>Checkpoint artifacts must identify source and build identity.</li>
+</ul>
+<h3 id="54-query-execution">5.4 Query execution</h3>
+<ul>
+<li>Query execution can parallelize by shard/candidate-set partitioning in non-deterministic mode.</li>
+<li>Deterministic mode disables non-stable ordering and enforces canonical tie-breakers.</li>
+</ul>
+<h2 id="6-export-contract">6. Export contract</h2>
+<h3 id="61-supported-targets">6.1 Supported targets</h3>
+<ul>
+<li><code>eml</code></li>
+<li><code>mbox</code></li>
+<li><code>json</code></li>
+<li><code>jsonl</code></li>
+</ul>
+<h3 id="62-export-semantics">6.2 Export semantics</h3>
+<ul>
+<li>Export command MUST produce deterministic naming and ordering when <code>--deterministic</code> is active.</li>
+<li>Exports for repeated runs on unchanged input SHOULD be idempotent in deterministic mode.</li>
+<li>Export manifest contains run status (<code>requested</code>, <code>completed</code>, <code>skipped</code>, <code>failed</code>) and strictness mode.</li>
+</ul>
+<h3 id="63-safety-requirements">6.3 Safety requirements</h3>
+<ul>
+<li>Output path resolution is canonical and bounded to destination root.</li>
+<li>Attachment filenames are sanitized.</li>
+<li>Partial writes must never corrupt completed artifacts.</li>
+</ul>
+<h2 id="7-cli-contract-and-output-behavior">7. CLI contract and output behavior</h2>
+<h3 id="71-global-cli-contract">7.1 Global CLI contract</h3>
+<ul>
+<li>Commands and outputs are stable and typed.</li>
+<li>Output channels:
+<ul>
+<li>table (human)</li>
+<li>json</li>
+<li>jsonl/ndjson (streaming)</li>
+</ul></li>
+<li>Exit codes map to command category and failure class.</li>
+</ul>
+<h3 id="72-core-commands">7.2 Core commands</h3>
+<ul>
+<li><code>info</code>, <code>folders</code>, <code>messages</code>, <code>search</code>, <code>extract</code>, <code>export</code>, <code>validate</code>, <code>index</code>, <code>watch</code>, <code>ui</code>.</li>
+<li>UI must support the same semantic defaults as CLI.</li>
+</ul>
+<h3 id="73-validation-and-diagnostics">7.3 Validation and diagnostics</h3>
+<ul>
+<li>Strict and non-strict modes are explicit per command and exported in command metadata.</li>
+<li>Error diagnostics include domain category and actionable hints where possible.</li>
+</ul>
+<h2 id="8-ui-contract">8. UI contract</h2>
+<h3 id="81-shared-command-schema">8.1 Shared command schema</h3>
+<ul>
+<li>UI emits the same command identifiers and payload shape as CLI.</li>
+<li>Query/search filter representation is compatible with CLI parser semantics.</li>
+</ul>
+<h3 id="82-ux-requirements">8.2 UX requirements</h3>
+<ul>
+<li>Non-blocking input and update loop.</li>
+<li>Progress events for long jobs.</li>
+<li>Reusable session state and command history.</li>
+<li>No external UI runtime dependency beyond native terminal execution layer.</li>
+</ul>
+<h2 id="9-concurrency-and-performance-requirements">9. Concurrency and performance requirements</h2>
+<h3 id="91-throughput">9.1 Throughput</h3>
+<ul>
+<li>Default concurrency must scale with CPU core count while avoiding starvation.</li>
+<li>I/O and CPU budgets must be independently tunable.</li>
+<li>Index/search pipelines should maintain stable throughput under large container sets.</li>
+</ul>
+<h3 id="92-resource-control">9.2 Resource control</h3>
+<ul>
+<li>Use bounded queues for producer/consumer stages.</li>
+<li>Track backpressure and cap in-memory materialization where practical.</li>
+<li>Large attachment and body reads should use streaming or bounded chunking.</li>
+</ul>
+<h3 id="93-reproducibility-targets">9.3 Reproducibility targets</h3>
+<ul>
+<li><code>--deterministic</code> mode must produce stable ordering and stable pagination tokens across runs.</li>
+<li>Deterministic mode applies to indexing, search ranking, export pathing, and report summaries.</li>
+</ul>
+<h2 id="10-error-and-telemetry-model">10. Error and telemetry model</h2>
+<p>All commands use typed error classes:</p>
+<ul>
+<li>IO</li>
+<li>Parse</li>
+<li>Decode</li>
+<li>Integrity</li>
+<li>Index</li>
+<li>Export</li>
+<li>UI</li>
+<li>Unsupported</li>
+<li>InvalidInput</li>
+</ul>
+<p>Each class SHOULD map to structured terminal and machine output. Telemetry includes operation ID, command, source, and resource profile.</p>
+<h2 id="11-security-model">11. Security model</h2>
+<ul>
+<li>No credential extraction or secret persistence.</li>
+<li>No implicit writes to source containers.</li>
+<li>No mutation of source by default.</li>
+<li>Export path controls prevent directory traversal and symlink attacks where practical.</li>
+</ul>
+<h2 id="12-acceptance-criteria">12. Acceptance criteria</h2>
+<h3 id="121-functional">12.1 Functional</h3>
+<ul>
+<li><code>info</code>, <code>folders</code>, <code>messages</code>, <code>search</code>, <code>extract</code>, <code>export</code>, <code>validate</code>, <code>index</code>, <code>watch</code>, <code>ui</code> are command-present with shared contract behavior.</li>
+<li><code>.pst</code>, <code>.ost</code>, <code>.msg</code> paths are resolved and mapped correctly by backend selection.</li>
+<li>Search planner output reports effective mode and match source for each hit.</li>
+<li>Full/indexed/hybrid/auto modes produce coherent and auditable result schema.</li>
+<li>Export manifest and report outputs are always parseable.</li>
+</ul>
+<h3 id="122-non-functional">12.2 Non-functional</h3>
+<ul>
+<li>No-FFI remains true in runtime path across parser/index/export.</li>
+<li>Multithreading defaults are used on all non-trivial runs.</li>
+<li>Deterministic mode yields stable, replayable ordering.</li>
+<li>Performance remains bounded and degrades predictably under stress.</li>
+</ul>
+<h2 id="13-release-and-operations-hardening">13. Release and operations hardening</h2>
+<ul>
+<li>Documentation (<code>README</code>, <code>spec</code>, roadmap, checklist) must stay in sync with implementation status.</li>
+<li>CI and packaging should validate dependency policy and platform matrix.</li>
+<li>Performance and correctness tests should include malformed containers and large corpora.</li>
+</ul>
+</main>
+  </div>
+</body>
+</html>

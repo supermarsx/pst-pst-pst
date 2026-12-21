@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="search-index.js"></script>
+  <script defer src="guide.js"></script>
+  <title>Implementation checklist · pst-pst-pst</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="index.html"><img src="icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root=""><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="index.html">Overview</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="usage.html">Command guide</a></li>
+<li><a href="cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="simulator.html">CLI simulator</a></li>
+<li><a href="development.html">Development</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="specification.html">Design specification</a></li>
+<li><a href="implementation-checklist.html" aria-current=page>Implementation checklist</a></li>
+<li><a href="execution-log.html">Engineering log</a></li>
+<li><a href="adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><p class="note"><strong>Design notes.</strong> This page may describe planned features. Use the <a href="usage.html">command guide</a> for what works now.</p><h1 id="implementation-checklist">Implementation Checklist</h1>
+<p>This checklist is prioritized by domain and structured for execution planning. It is aligned to <code>readme.md</code>, <code>spec.md</code>, and <code>docs/roadmap.md</code>.</p>
+<h3 id="global-hard-requirements">Global hard requirements</h3>
+<ul>
+<li><strong>license target:</strong> MIT.</li>
+<li><strong>No-FFI:</strong> no native bindings, no COM, no <code>*-sys</code> parser/runtime dependencies, and no FFI in core/CLI/UI paths.</li>
+<li><strong>Default threading:</strong> multithreaded execution is required for parse/index/export/search-heavy paths unless <code>--single-thread</code> is active.</li>
+<li><strong>Search contract:</strong> CLI and UI must expose <code>full</code>, <code>indexed</code>, <code>hybrid</code>, and <code>auto</code> modes with equivalent result schemas.</li>
+<li><strong>Parity target:</strong> CLI and UI must share parser, filter/query language, and export semantics.</li>
+</ul>
+<h2 id="legend">Legend</h2>
+<ul>
+<li><strong>Priority</strong>
+<ul>
+<li><code>P0</code> ? must complete before first usable build</li>
+<li><code>P1</code> ? required for v1 baseline</li>
+<li><code>P2</code> ? required for robustness/perf quality</li>
+<li><code>P3</code> ? improvement / polish</li>
+</ul></li>
+<li><strong>Type</strong>
+<ul>
+<li><code>Must</code> = required behavior</li>
+<li><code>Nice</code> = desirable enhancement for v1.x</li>
+</ul></li>
+</ul>
+<h2 id="1-parser">1) Parser</h2>
+<h3 id="must-have">Must-have</h3>
+<ol type="1">
+<li><code>P0</code> <strong>Must</strong> Implement container bootstrap and format detection in Rust-only parsers</li>
+</ol>
+<ul>
+<li>Dependencies: source abstraction and <code>core</code> error types in <code>crates/core</code>, workspace feature flags for <code>pst/ost/msg</code>.</li>
+<li>Acceptance checks:
+<ul>
+<li>Detect <code>.pst</code>, <code>.ost</code>, <code>.msg</code> by signature + extension fallback.</li>
+<li>Reject unsupported formats with typed error (<code>UnsupportedFormat</code>).</li>
+<li>Open/read path uses no write operations by default.</li>
+</ul></li>
+</ul>
+<ol start="2" type="1">
+<li><code>P1</code> <strong>Must</strong> Implement tolerant traversal pipeline with bounded concurrency</li>
+</ol>
+<ul>
+<li>Dependencies: parser crate worker pool integration, cancellation tokens, bounded channels, <code>--single-thread</code> override.</li>
+<li>Acceptance checks:
+<ul>
+<li>Folder/message traversal completes without stack overflow on deep trees.</li>
+<li>Queue lengths are bounded under load and backpressure is observable.</li>
+<li>Corrupt item triggers recoverable parse warning and does not abort full run.</li>
+</ul></li>
+</ul>
+<ol start="3" type="1">
+<li><code>P1</code> <strong>Must</strong> Build typed message model extraction (IDs, folder path, metadata fields)</li>
+</ol>
+<ul>
+<li>Dependencies: schema in <code>core</code> and filter/query field mapping.</li>
+<li>Acceptance checks:
+<ul>
+<li>Fields required by <code>filters</code> and <code>search</code> are available: subject, sender/recipients, dates, flags, has-attachment, size.</li>
+<li>Missing/invalid fields degrade to explicit nullable defaults without panic.</li>
+</ul></li>
+</ul>
+<ol start="4" type="1">
+<li><code>P2</code> <strong>Must</strong> Implement body/attachment extraction behind explicit request path</li>
+</ol>
+<ul>
+<li>Dependencies: decoder abstraction, MIME/type detection, attachment index.</li>
+<li>Acceptance checks:
+<ul>
+<li><code>messages</code> command and UI preview can return headers without force-decoding full bodies.</li>
+<li>Body and attachment bytes are fetched only when requested by UI preview or export command.</li>
+</ul></li>
+</ul>
+<ol start="5" type="1">
+<li><code>P2</code> <strong>Must</strong> Add structured parse diagnostics and per-item failure records</li>
+</ol>
+<ul>
+<li>Dependencies: error taxonomy (<code>io/parse/decode/integrity</code>) and event manifest writer.</li>
+<li>Acceptance checks:
+<ul>
+<li><code>validate</code> emits machine-readable per-item event entries.</li>
+<li>Non-fatal errors do not crash execution unless <code>--strict</code> in strict mode.</li>
+</ul></li>
+</ul>
+<h3 id="nice-to-have">Nice-to-have</h3>
+<ol start="6" type="1">
+<li><code>P2</code> <strong>Nice</strong> Add parser-level resilience heuristics for partial/legacy variants</li>
+</ol>
+<ul>
+<li>Dependencies: additional fixture corpus and decoding feature flags.</li>
+<li>Acceptance checks:
+<ul>
+<li>Legacy PST/OST variants parse at parity with modern variants for folder/tree and message headers.</li>
+</ul></li>
+</ul>
+<ol start="7" type="1">
+<li><code>P3</code> <strong>Nice</strong> Add optional property/attachment prefetch hints and decode cache</li>
+</ol>
+<ul>
+<li>Dependencies: bounded LRU cache + cache lifecycle metrics.</li>
+<li>Acceptance checks:
+<ul>
+<li>Throughput gains in repeated exports from same archive with no change in memory ceiling violation.</li>
+</ul></li>
+</ul>
+<h2 id="2-indexsearch">2) Index/Search</h2>
+<h3 id="must-have-1">Must-have</h3>
+<ol type="1">
+<li><code>P1</code> <strong>Must</strong> Define shared searchable document schema and indexing pipeline</li>
+</ol>
+<ul>
+<li>Dependencies: parser output contract and <code>core</code> filter AST normalizer.</li>
+<li>Acceptance checks:
+<ul>
+<li>Indexed fields match filter/search fields exactly and are deterministic.</li>
+<li>Indexer supports resume checkpoints and partial progress writes.</li>
+</ul></li>
+</ul>
+<ol start="2" type="1">
+<li><code>P1</code> <strong>Must</strong> Implement search mode planner (<code>auto</code>, <code>full</code>, <code>indexed</code>, <code>hybrid</code>)</li>
+</ol>
+<ul>
+<li>Dependencies: index state metadata (mtime/hash/staleness), scheduler, query parser.</li>
+<li>Acceptance checks:
+<ul>
+<li><code>auto</code> selects indexed mode when index valid, otherwise full scan.</li>
+<li><code>indexed</code> refuses stale/missing index and reports actionable reason.</li>
+<li><code>hybrid</code> returns <code>match_source=hybrid</code> and includes scan verification when configured.</li>
+</ul></li>
+</ul>
+<ol start="3" type="1">
+<li><code>P1</code> <strong>Must</strong> Implement deterministic ranking + stable pagination</li>
+</ol>
+<ul>
+<li>Dependencies: canonical sort keys, cursor token format, thread-safe reduction stage.</li>
+<li>Acceptance checks:
+<ul>
+<li>Same query with same index and options yields stable ordering and repeatable <code>next</code> tokens.</li>
+<li>Deterministic mode forces stable tie-breakers across threads.</li>
+</ul></li>
+</ul>
+<ol start="4" type="1">
+<li><code>P2</code> <strong>Must</strong> Build incremental index build/refresh API</li>
+</ol>
+<ul>
+<li>Dependencies: persistence manifest, transactionally updated db directory structure, staleness policy.</li>
+<li>Acceptance checks:
+<ul>
+<li>Rebuilding with unchanged source leaves unchanged index fingerprint.</li>
+<li>Refresh updates only changed sections and reports elapsed wall-clock duration.</li>
+</ul></li>
+</ul>
+<h3 id="nice-to-have-1">Nice-to-have</h3>
+<ol start="5" type="1">
+<li><code>P2</code> <strong>Nice</strong> Add snippet and match-highlight generation for indexed mode</li>
+</ol>
+<ul>
+<li>Dependencies: tokenizer and position metadata in index postings.</li>
+<li>Acceptance checks:
+<ul>
+<li>UI/CLI can render bounded context snippets around first match term.</li>
+</ul></li>
+</ul>
+<ol start="6" type="1">
+<li><code>P3</code> <strong>Nice</strong> Add query plan cache and latency telemetry per query</li>
+</ol>
+<ul>
+<li>Dependencies: cache key on normalized AST + index version + policy options.</li>
+<li>Acceptance checks:
+<ul>
+<li>Cached plan reuse is visible in logs; p95 latency improvement for repeated equivalent queries.</li>
+</ul></li>
+</ul>
+<h2 id="3-cli">3) CLI</h2>
+<h3 id="must-have-2">Must-have</h3>
+<ol type="1">
+<li><code>P0</code> <strong>Must</strong> Implement command surface and shared config model</li>
+</ol>
+<ul>
+<li>Dependencies: <code>crates/cli</code> command router, <code>crates/common</code> config loader.</li>
+<li>Acceptance checks:
+<ul>
+<li>Commands available: <code>info</code>, <code>folders</code>, <code>messages</code>, <code>search</code>, <code>extract</code>, <code>export</code>, <code>validate</code>, <code>index</code>, <code>watch</code>, <code>ui</code>.</li>
+<li>Config precedence: flags &gt; env &gt; config file &gt; defaults.</li>
+</ul></li>
+</ul>
+<ol start="2" type="1">
+<li><code>P1</code> <strong>Must</strong> Implement output mode support and error envelopes</li>
+</ol>
+<ul>
+<li>Dependencies: formatter module, schema serialization, streaming writer abstraction.</li>
+<li>Acceptance checks:
+<ul>
+<li>Outputs in table/json/jsonl/ndjson consistently for each command.</li>
+<li>Machine output is schema-valid and does not block on large streams.</li>
+</ul></li>
+</ul>
+<ol start="3" type="1">
+<li><code>P1</code> <strong>Must</strong> Enforce threading defaults and runtime overrides from CLI</li>
+</ol>
+<ul>
+<li>Dependencies: global options parser, job scheduler, <code>--single-thread</code> integration.</li>
+<li>Acceptance checks:
+<ul>
+<li>Default job count uses CPU core count and enables concurrent stages.</li>
+<li><code>--single-thread</code> disables thread pools and yields deterministic serial behavior.</li>
+</ul></li>
+</ul>
+<ol start="4" type="1">
+<li><code>P1</code> <strong>Must</strong> Implement filter language parsing shared with UI</li>
+</ol>
+<ul>
+<li>Dependencies: parser for filter grammar in <code>core</code> and UI contract.</li>
+<li>Acceptance checks:
+<ul>
+<li>Parenthesized boolean expressions and operators are equivalent across CLI and UI.</li>
+<li>Invalid expressions return typed parse errors with cursor position.</li>
+</ul></li>
+</ul>
+<ol start="5" type="1">
+<li><code>P2</code> <strong>Must</strong> Implement streaming progress and cancellation behavior</li>
+</ol>
+<ul>
+<li>Dependencies: progress channel, cancellation token API, signal handling.</li>
+<li>Acceptance checks:
+<ul>
+<li>Long operations show periodic progress and recover gracefully from SIGINT.</li>
+<li>Interrupted exports and index builds leave resumable checkpoints.</li>
+</ul></li>
+</ul>
+<h3 id="nice-to-have-2">Nice-to-have</h3>
+<ol start="6" type="1">
+<li><code>P2</code> <strong>Nice</strong> Add shell completion and machine-friendly status codes</li>
+</ol>
+<ul>
+<li>Dependencies: arg parser completion API and CLI docs generator.</li>
+<li>Acceptance checks:
+<ul>
+<li>Bash/Zsh completion includes all commands and major flags.</li>
+<li>Non-zero and structured error codes map to command category.</li>
+</ul></li>
+</ul>
+<ol start="7" type="1">
+<li><code>P3</code> <strong>Nice</strong> Add <code>watch</code> debounced scheduling improvements</li>
+</ol>
+<ul>
+<li>Dependencies: filesystem event abstraction, debounce scheduler.</li>
+<li>Acceptance checks:
+<ul>
+<li>New/updated stores trigger single coalesced job within configured quiet period.</li>
+</ul></li>
+</ul>
+<h2 id="4-ui">4) UI</h2>
+<h3 id="must-have-3">Must-have</h3>
+<ol type="1">
+<li><code>P1</code> <strong>Must</strong> Implement UI shell with shared command/query contract</li>
+</ol>
+<ul>
+<li>Dependencies: <code>core</code> domain models, query engine integration, cross-platform window bootstrap.</li>
+<li>Acceptance checks:
+<ul>
+<li>All primary CLI operations have discoverable UI equivalents.</li>
+<li>No FFI-based UI stack; native Rust UI technology only.</li>
+</ul></li>
+</ul>
+<ol start="2" type="1">
+<li><code>P1</code> <strong>Must</strong> Build folder tree, virtualized message list, and preview panes</li>
+</ol>
+<ul>
+<li>Dependencies: parser streaming stream adapter, list virtualization, attachment preview service.</li>
+<li>Acceptance checks:
+<ul>
+<li>Render &gt;100k-row virtualized list without full materialization.</li>
+<li>Message selection updates preview within 250ms under background activity (P95 target).</li>
+</ul></li>
+</ul>
+<ol start="3" type="1">
+<li><code>P2</code> <strong>Must</strong> Implement filter/search toolbar and job status panel</li>
+</ol>
+<ul>
+<li>Dependencies: shared search planner, progress bus.</li>
+<li>Acceptance checks:
+<ul>
+<li>UI displays mode used (<code>full/indexed/hybrid/auto</code>) per result.</li>
+<li>Search execution does not freeze UI thread.</li>
+</ul></li>
+</ul>
+<ol start="4" type="1">
+<li><code>P2</code> <strong>Must</strong> Implement deterministic export queue with retry/cancel</li>
+</ol>
+<ul>
+<li>Dependencies: export command API, background worker pool, checkpoint manifest API.</li>
+<li>Acceptance checks:
+<ul>
+<li>Cancelled exports stop within bounded delay and leave a restartable manifest.</li>
+<li>Deterministic export names remain stable per run order.</li>
+</ul></li>
+</ul>
+<h3 id="nice-to-have-3">Nice-to-have</h3>
+<ol start="5" type="1">
+<li><code>P2</code> <strong>Nice</strong> Add timeline view and keyboard shortcut map</li>
+</ol>
+<ul>
+<li>Dependencies: timestamp sorting, keymap registry.</li>
+<li>Acceptance checks:
+<ul>
+<li>Keyboard shortcuts are discoverable and customizable through settings.</li>
+</ul></li>
+</ul>
+<ol start="6" type="1">
+<li><code>P3</code> <strong>Nice</strong> Add lightweight diagnostics dashboard for queue and cache metrics</li>
+</ol>
+<ul>
+<li>Dependencies: structured telemetry, telemetry schema.</li>
+<li>Acceptance checks:
+<ul>
+<li>Operators can inspect queue depth, parse error count, and cache hit ratio in UI.</li>
+</ul></li>
+</ul>
+<h2 id="5-export">5) Export</h2>
+<h3 id="must-have-4">Must-have</h3>
+<ol type="1">
+<li><code>P1</code> <strong>Must</strong> Implement deterministic multi-format export engine (<code>eml</code>, <code>mbox</code>, <code>json</code>, <code>jsonl</code>)</li>
+</ol>
+<ul>
+<li>Dependencies: parser body model, formatter adapters, output path resolver.</li>
+<li>Acceptance checks:
+<ul>
+<li>Exports include headers, body, recipients, folders, and attachment metadata.</li>
+<li><code>--deterministic</code> yields stable file naming and ordering regardless of thread count.</li>
+</ul></li>
+</ul>
+<ol start="2" type="1">
+<li><code>P1</code> <strong>Must</strong> Enforce safe path handling and filename sanitization</li>
+</ol>
+<ul>
+<li>Dependencies: path canonicalization utility, sandbox root check.</li>
+<li>Acceptance checks:
+<ul>
+<li>Export attempts cannot write outside destination root.</li>
+<li>Traversal sequences (<code>../</code>) and reserved device names are sanitized deterministically.</li>
+</ul></li>
+</ul>
+<ol start="3" type="1">
+<li><code>P2</code> <strong>Must</strong> Add resumable export/checkpoint manifest</li>
+</ol>
+<ul>
+<li>Dependencies: manifest schema + atomic commit routine + export scheduler.</li>
+<li>Acceptance checks:
+<ul>
+<li>Interrupted exports can resume without duplicate completed records.</li>
+<li>Manifest includes source id, item id, destination path, checksum, and completion state.</li>
+</ul></li>
+</ul>
+<ol start="4" type="1">
+<li><code>P2</code> <strong>Must</strong> Add optional attachment dedupe by hash/id</li>
+</ol>
+<ul>
+<li>Dependencies: SHA-256 utility, dedupe index.</li>
+<li>Acceptance checks:
+<ul>
+<li>Duplicate attachment payloads map to single written blob when dedupe enabled.</li>
+</ul></li>
+</ul>
+<h3 id="nice-to-have-4">Nice-to-have</h3>
+<ol start="5" type="1">
+<li><code>P3</code> <strong>Nice</strong> Add manifest bundle mode for export audit zip and signature hash manifest</li>
+</ol>
+<ul>
+<li>Dependencies: archive writer and checksum index.</li>
+<li>Acceptance checks:
+<ul>
+<li>Single command produces audit-ready bundle with reproducible manifest.</li>
+</ul></li>
+</ul>
+<h2 id="6-operations">6) Operations</h2>
+<h3 id="must-have-5">Must-have</h3>
+<ol type="1">
+<li><code>P0</code> <strong>Must</strong> Enforce no-FFI policy in CI and dependency gates</li>
+</ol>
+<ul>
+<li>Dependencies: dependency audit workflow, allowlist parser in CI.</li>
+<li>Acceptance checks:
+<ul>
+<li>CI fails if forbidden dependency/classification is introduced.</li>
+<li>Build matrix confirms no <code>*-sys</code> parser/runtime packages are part of runtime closure.</li>
+</ul></li>
+</ul>
+<ol start="2" type="1">
+<li><code>P0</code> <strong>Must</strong> Create cross-platform build pipeline and reproducible artifacts</li>
+</ol>
+<ul>
+<li>Dependencies: packaging matrix, lockfile freeze checks, release docs.</li>
+<li>Acceptance checks:
+<ul>
+<li>Windows/macOS/Linux release artifacts build from same source revision.</li>
+<li>Artifacts are byte-reproducible under unchanged input and toolchain constraints.</li>
+</ul></li>
+</ul>
+<ol start="3" type="1">
+<li><code>P1</code> <strong>Must</strong> Add benchmark and regression gates for key paths</li>
+</ol>
+<ul>
+<li>Dependencies: corpus dataset, benchmark harness, CI job limits.</li>
+<li>Acceptance checks:
+<ul>
+<li>Parse/index/export performance tests run on each milestone branch.</li>
+<li>Regressions beyond configured thresholds fail CI.</li>
+</ul></li>
+</ul>
+<ol start="4" type="1">
+<li><code>P1</code> <strong>Must</strong> Add structured logging, audit IDs, and support artifacts</li>
+</ol>
+<ul>
+<li>Dependencies: logger middleware, request/job context propagation.</li>
+<li>Acceptance checks:
+<ul>
+<li>Every run emits operation ID, command, filter/search key summary, and error class.</li>
+<li>Log redaction can hide sensitive addresses/content by config.</li>
+</ul></li>
+</ul>
+<ol start="5" type="1">
+<li><code>P2</code> <strong>Must</strong> Define operational runbooks and defaults</li>
+</ol>
+<ul>
+<li>Dependencies: documentation site/docs updates.</li>
+<li>Acceptance checks:
+<ul>
+<li><code>--help</code> lists defaults; docs explain tuning for <code>jobs</code>, <code>io-jobs</code>, <code>cpu-jobs</code>.</li>
+<li>Recovery playbook exists for corrupted index and partial exports.</li>
+</ul></li>
+</ul>
+<h3 id="nice-to-have-5">Nice-to-have</h3>
+<ol start="6" type="1">
+<li><code>P2</code> <strong>Nice</strong> Add release health checks and user-facing upgrade notes</li>
+</ol>
+<ul>
+<li>Dependencies: changelog generator, migration notes generator.</li>
+<li>Acceptance checks:
+<ul>
+<li>Release includes migration notes for index format or export schema changes.</li>
+</ul></li>
+</ul>
+<ol start="7" type="1">
+<li><code>P3</code> <strong>Nice</strong> Add telemetry opt-in summary dashboard</li>
+</ol>
+<ul>
+<li>Dependencies: anonymized metric sink, dashboard ingestion path.</li>
+<li>Acceptance checks:
+<ul>
+<li>Users can export local support diagnostics package without network required.</li>
+</ul></li>
+</ul>
+<h2 id="suggested-execution-order">Suggested execution order</h2>
+<ol type="1">
+<li>Parser foundation + CLI skeleton + operations guardrails (No-FFI policy, CI baseline)</li>
+<li>Indexer MVP + search planner + strict output contract</li>
+<li>Export pipeline + resume manifests + deterministic naming</li>
+<li>UI parity layer and background job management</li>
+<li>Search highlights, optional diagnostics, polish tasks</li>
+</ol>
+</main>
+  </div>
+</body>
+</html>

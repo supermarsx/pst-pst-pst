@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="search-index.js"></script>
+  <script defer src="guide.js"></script>
+  <title>Cheat sheet · pst-pst-pst</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="index.html"><img src="icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root=""><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="index.html">Overview</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="usage.html">Command guide</a></li>
+<li><a href="cheat-sheet.html" aria-current=page>Cheat sheet</a></li>
+<li><a href="simulator.html">CLI simulator</a></li>
+<li><a href="development.html">Development</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="specification.html">Design specification</a></li>
+<li><a href="implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="execution-log.html">Engineering log</a></li>
+<li><a href="adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><h1 id="command-cheat-sheet">Command cheat sheet</h1>
+<p>Replace <code>"archive.pst"</code> with the path to your closed Unicode PST or a read-only snapshot. The input archive is never modified. See <a href="install.html">Install</a> if the terminal cannot find <code>pst-pst-pst</code>.</p>
+<h2 id="inspect-the-archive-and-find-a-folder">Inspect the archive and find a folder</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> info <span class="st">&quot;archive.pst&quot;</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> folders <span class="st">&quot;archive.pst&quot;</span></span></code></pre></div>
+<p>Copy the exact folder path from the results. Not every archive calls its inbox <code>/Inbox</code>.</p>
+<h2 id="list-messages-or-search-for-text">List messages or search for text</h2>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> messages <span class="st">&quot;archive.pst&quot;</span> <span class="at">--folder</span> <span class="st">&quot;/Inbox&quot;</span> <span class="at">--limit</span> 20</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> search <span class="st">&quot;archive.pst&quot;</span> <span class="at">--query</span> <span class="st">&quot;invoice&quot;</span> <span class="at">--limit</span> 20</span></code></pre></div>
+<p>The list shows the first matches in archive order, not necessarily the newest messages. Search matches a case-insensitive substring in the subject, sender, or available plain-text body. Add <code>--folder "/Inbox"</code> to search just one folder.</p>
+<h2 id="save-one-message-or-export-matches">Save one message or export matches</h2>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> extract <span class="st">&quot;archive.pst&quot;</span> <span class="at">--message-id</span> 2097188 <span class="at">--out</span> <span class="st">&quot;message.json&quot;</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> export <span class="st">&quot;archive.pst&quot;</span> <span class="at">--folder</span> <span class="st">&quot;/Inbox&quot;</span> <span class="at">--query</span> <span class="st">&quot;invoice&quot;</span> <span class="at">--out</span> <span class="st">&quot;invoices.jsonl&quot;</span></span></code></pre></div>
+<p>Replace <code>2097188</code> with an ID from <code>messages</code> or <code>search</code> on the <strong>same archive</strong>. <code>extract</code> writes one JSON object. <code>export</code> writes one JSON object per line. Both require a new output filename and refuse to overwrite existing files. The output contains mail in plain text, so keep it private.</p>
+<h2 id="open-an-archive-on-a-network-share">Open an archive on a network share</h2>
+<p><strong>Windows PowerShell</strong> (uses your existing share access):</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>pst-pst-pst info <span class="st">&#39;\\server\share\mail archive.pst&#39;</span></span></code></pre></div>
+<p><strong>Linux/macOS</strong> (use the path where you already mounted the share):</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pst-pst-pst</span> info <span class="st">&quot;/path/to/mounted/share/mail archive.pst&quot;</span></span></code></pre></div>
+<p>For file formats, limitations, and partial exports, see the <a href="usage.html">command guide</a>. Run <code>pst-pst-pst &lt;command&gt; --help</code> for the flags supported by your installed version.</p>
+</main>
+  </div>
+</body>
+</html>

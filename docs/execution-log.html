@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="search-index.js"></script>
+  <script defer src="guide.js"></script>
+  <title>Engineering log · pst-pst-pst</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="index.html"><img src="icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root=""><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="index.html">Overview</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="usage.html">Command guide</a></li>
+<li><a href="cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="simulator.html">CLI simulator</a></li>
+<li><a href="development.html">Development</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="specification.html">Design specification</a></li>
+<li><a href="implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="execution-log.html" aria-current=page>Engineering log</a></li>
+<li><a href="adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><p class="note"><strong>Design notes.</strong> This page may describe planned features. Use the <a href="usage.html">command guide</a> for what works now.</p><h1 id="execution-log-no-ffi--multi-threaded-pstostmsg-stack">Execution Log (No-FFI / Multi-threaded PST/OST/MSG stack)</h1>
+<h2 id="milestone-1--foundation-scaffolding">Milestone 1 — Foundation scaffolding</h2>
+<ul>
+<li>Initialized Rust workspace with initial crate members (<code>core</code>, <code>common</code>, <code>cli</code>, <code>parser</code>, <code>index</code>, <code>export</code>, <code>ui</code>).</li>
+<li>Added root lint/profile metadata and MIT workspace policy in <code>Cargo.toml</code>.</li>
+<li>Added <code>.gitignore</code> with workspace-oriented outputs.</li>
+<li>Created <code>crates/core</code> shared domain model and error primitives.</li>
+<li>Created <code>crates/common</code> shared runtime/search/output/security config primitives.</li>
+<li>Built <code>crates/cli</code> scaffolding with spec-aligned global and command-level flags.</li>
+<li>Added placeholder crates:
+<ul>
+<li><code>crates/parser</code></li>
+<li><code>crates/index</code></li>
+<li><code>crates/export</code></li>
+<li><code>crates/ui</code></li>
+</ul></li>
+<li>Evolved parser/index/export/ui placeholders into contract-first interfaces that depend on <code>core</code> domain contracts.</li>
+<li>Synced user-facing docs:
+<ul>
+<li><code>readme.md</code> command examples and configuration path to <code>pst-pst-pst</code></li>
+<li><code>spec.md</code>/<code>roadmap</code> naming and command references updated.</li>
+</ul></li>
+</ul>
+<h2 id="next-checkpoints">Next checkpoints</h2>
+<ol type="1">
+<li>Add concrete domain-to-CLI validation wiring and error surfacing.</li>
+<li>Add file-discovery/parsing trait adapters and deterministic output skeleton types.</li>
+<li>Add first end-to-end command path with mocked backends (<code>info</code>, <code>folders</code>, <code>validate</code>) to keep the loop executable.</li>
+<li>Add minimal CI configuration for no-FFI dependency enforcement.</li>
+</ol>
+</main>
+  </div>
+</body>
+</html>

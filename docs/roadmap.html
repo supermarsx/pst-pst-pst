@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="search-index.js"></script>
+  <script defer src="guide.js"></script>
+  <title>Roadmap · pst-pst-pst</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="index.html"><img src="icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root=""><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="index.html">Overview</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="usage.html">Command guide</a></li>
+<li><a href="cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="simulator.html">CLI simulator</a></li>
+<li><a href="development.html">Development</a></li>
+<li><a href="roadmap.html" aria-current=page>Roadmap</a></li>
+<li><a href="specification.html">Design specification</a></li>
+<li><a href="implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="execution-log.html">Engineering log</a></li>
+<li><a href="adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><p class="note"><strong>Design notes.</strong> This page may describe planned features. Use the <a href="usage.html">command guide</a> for what works now.</p><h1 id="pst-pst-pst-roadmap">pst-pst-pst Roadmap</h1>
+<p>Source of truth: This roadmap is derived from <code>spec.md</code> and <code>readme.md</code>.</p>
+<h2 id="objectives-and-non-negotiables">Objectives and non-negotiables</h2>
+<ul>
+<li>No FFI: no native bindings, no COM/Outlook SDK, no <code>*-sys</code> runtime dependency path in production.</li>
+<li>Multithreaded-by-default: all heavy CPU/I/O paths run in bounded parallel workers unless <code>--single-thread</code> is set.</li>
+<li>Search parity: CLI and UI expose <code>full</code>, <code>indexed</code>, <code>hybrid</code>, and <code>auto</code> modes with the same schema and behavior.</li>
+<li>Native-only safety: local-first processing, read-only source handling by default, deterministic outputs when requested.</li>
+<li>license: MIT.</li>
+</ul>
+<h2 id="phased-roadmap">Phased roadmap</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Phase</th>
+<th>Milestone</th>
+<th>Estimate</th>
+<th>Dependencies</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>Foundation and hard constraints</td>
+<td>2–3 weeks</td>
+<td>None (bootstrapping)</td>
+</tr>
+<tr class="even">
+<td>1</td>
+<td>Parsers and core CLI pipeline</td>
+<td>4–6 weeks</td>
+<td>Phase 0</td>
+</tr>
+<tr class="odd">
+<td>2</td>
+<td>Index and search engine</td>
+<td>5–7 weeks</td>
+<td>Phase 1</td>
+</tr>
+<tr class="even">
+<td>3</td>
+<td>Export, automation, and reliability</td>
+<td>4–6 weeks</td>
+<td>Phase 1, Phase 2</td>
+</tr>
+<tr class="odd">
+<td>4</td>
+<td>UI parity and production hardening</td>
+<td>4–6 weeks</td>
+<td>Phase 1, 2, 3</td>
+</tr>
+<tr class="even">
+<td>5</td>
+<td>Release gate to v1.0</td>
+<td>2–3 weeks</td>
+<td>Phase 0–4 complete</td>
+</tr>
+</tbody>
+</table>
+<h2 id="milestone-0--foundation-and-hard-constraints">Milestone 0 — Foundation and hard constraints</h2>
+<ul>
+<li>Dependencies: none.</li>
+<li>Duration: 2–3 weeks.</li>
+<li>Outcomes:
+<ul>
+<li>Workspace crate layout (<code>core</code>, <code>common</code>, <code>parser</code>, <code>index</code>, <code>export</code>, <code>ui</code>, <code>cli</code>) is established and compile-gated for the required platforms.</li>
+<li>No-FFI enforcement is automatic in CI (<code>deny</code> checks for forbidden crates, import policy, optional allowlist).</li>
+<li>Shared domain types and config schema are defined for cross-crate compatibility.</li>
+<li>Deterministic logging contract and parse manifest format are introduced.</li>
+<li>Default runtime settings (jobs, io_jobs, cpu_jobs, single_thread flag semantics) are finalized.</li>
+</ul></li>
+<li>Done criteria:
+<ul>
+<li>Build fails if any prohibited FFI dependency is introduced.</li>
+<li>Static check confirms no <code>*-sys</code> crate in the production dependency tree.</li>
+<li>Local-only and read-only analysis defaults are documented and tested.</li>
+<li>A <code>--single-thread</code> path exists for every heavy pipeline entry point.</li>
+</ul></li>
+<li>Risks and mitigations:
+<ul>
+<li>Risk: accidental native dependency is added through transitive crates. Mitigation: strict dependency policy + deny list in CI.</li>
+<li>Risk: cross-platform build drift between x64 and arm64 targets. Mitigation: explicit matrix in CI from day one.</li>
+</ul></li>
+</ul>
+<h2 id="milestone-1--parsers-and-core-cli-pipeline">Milestone 1 — Parsers and core CLI pipeline</h2>
+<ul>
+<li>Dependencies: Milestone 0.</li>
+<li>Duration: 4–6 weeks.</li>
+<li>Outcomes:
+<ul>
+<li>Native Rust <code>.pst</code>, <code>.ost</code>, <code>.msg</code> readers with read-only traversal and header/container validation.</li>
+<li>Shared query/filter parser implementing <code>field:op:value</code>, composition, and error mapping.</li>
+<li>CLI commands implemented: <code>info</code>, <code>folders</code>, <code>messages</code>, <code>validate</code>.</li>
+<li>Corruption-tolerant traversal with per-item recovery state and non-fatal diagnostics.</li>
+<li>Baseline multithread execution for discovery and decode stages with bounded queues.</li>
+<li>Baseline full-text search mode (<code>search --search-mode full</code>) available in CLI with streaming output support.</li>
+</ul></li>
+<li>Done criteria:
+<ul>
+<li><code>info</code>, <code>folders</code>, <code>messages</code>, <code>validate</code> operate on representative <code>.pst</code>/<code>.ost</code>/<code>.msg</code> fixtures.</li>
+<li>Parser continues through partial failures and emits structured error manifests.</li>
+<li>Throughput and behavior are deterministic under <code>--deterministic</code>.</li>
+<li>Default job pool uses CPU+IO concurrency; single-thread mode disables worker parallelism safely.</li>
+</ul></li>
+<li>Risks and mitigations:
+<ul>
+<li>Risk: malformed container variants break traversal completeness. Mitigation: golden corpora + robust partial-failure policy.</li>
+<li>Risk: query language parser divergence from UI/CLI expectations. Mitigation: AST shared crate + language tests in both layers.</li>
+</ul></li>
+</ul>
+<h2 id="milestone-2--index-and-search-engine">Milestone 2 — Index and search engine</h2>
+<ul>
+<li>Dependencies: Milestone 1.</li>
+<li>Duration: 5–7 weeks.</li>
+<li>Outcomes:
+<ul>
+<li>Persistent index crate added with manifest versioning and checkpoint strategy.</li>
+<li>CLI <code>index</code> command implemented for build, refresh, and validation.</li>
+<li>Search modes implemented end-to-end: <code>indexed</code>, <code>full</code>, <code>hybrid</code>, <code>auto</code>.</li>
+<li><code>search --search-mode auto</code> auto-selects indexed/full based on index health and staleness policy.</li>
+<li><code>match_source</code> and mode metadata are present for every hit.</li>
+<li>Ranking stability and resume tokens are stable across mode transitions.</li>
+</ul></li>
+<li>Done criteria:
+<ul>
+<li>All four search modes are available with matching result schema.</li>
+<li><code>auto</code> mode chooses indexed first when index is valid; otherwise full-text fallback.</li>
+<li>Hybrid mode returns correct results with bounded full-text verification and optional <code>include-unindexed</code>.</li>
+<li>No-FFI rule remains enforced with added search/index dependencies.</li>
+</ul></li>
+<li>Risks and mitigations:
+<ul>
+<li>Risk: index staleness causes false positives/negatives. Mitigation: explicit staleness policy and refresh/rebuild behavior.</li>
+<li>Risk: memory overhead from indexing on large stores. Mitigation: segmented merge, bounded queues, and profile-driven tuning.</li>
+</ul></li>
+</ul>
+<h2 id="milestone-3--export-automation-and-reliability">Milestone 3 — Export, automation, and reliability</h2>
+<ul>
+<li>Dependencies: Milestone 1 and Milestone 2.</li>
+<li>Duration: 4–6 weeks.</li>
+<li>Outcomes:
+<ul>
+<li><code>extract</code> and <code>export</code> commands implemented for <code>eml</code>, <code>mbox</code>, <code>json</code>, <code>jsonl</code>.</li>
+<li>Deterministic export naming and manifest-based resume support.</li>
+<li>Attachment export hardening: sanitization, MIME preservation where possible, hash-based dedupe.</li>
+<li><code>watch</code> command implemented for filesystem-based automation hooks.</li>
+<li>Producer/consumer bounded concurrency for decode/export path.</li>
+</ul></li>
+<li>Done criteria:
+<ul>
+<li>Multi-message and attachment-heavy exports complete under bounded memory.</li>
+<li>Restarting an interrupted export resumes from checkpoint with idempotent outcomes.</li>
+<li>Path traversal protections pass security checks for nested filenames and symlink risk.</li>
+<li><code>watch</code> jobs emit structured audit events for each trigger and run result.</li>
+</ul></li>
+<li>Risks and mitigations:
+<ul>
+<li>Risk: export determinism breaks with concurrent writes. Mitigation: checkpoint ordering + stable worker merge.</li>
+<li>Risk: automated workflows trigger duplicate work in watch mode. Mitigation: debounce and dedupe keyed by canonical file signatures.</li>
+</ul></li>
+</ul>
+<h2 id="milestone-4--ui-parity-and-production-hardening">Milestone 4 — UI parity and production hardening</h2>
+<ul>
+<li>Dependencies: Milestone 1, Milestone 2, Milestone 3.</li>
+<li>Duration: 4–6 weeks.</li>
+<li>Outcomes:
+<ul>
+<li>Native UI ships with folder tree, virtualized message list, message preview, timeline/filter modes.</li>
+<li>Search pane exposes search-mode selection and policy toggles with visible result provenance (<code>match_source</code>).</li>
+<li>Background indexing progress and diagnostics integrated into UI task manager.</li>
+<li>CLI/UI parity for filters, search, export, and determinism.</li>
+<li>Keyboard and command-palette flows validated with resumable tasks and progress telemetry.</li>
+</ul></li>
+<li>Done criteria:
+<ul>
+<li>Common behavior and output semantics match CLI contracts for metadata, filters, and search.</li>
+<li>Search mode behavior in UI is behaviorally equivalent to CLI.</li>
+<li>Long-running jobs remain responsive under 250 ms UI interaction target.</li>
+<li>All operations remain thread-safe and bounded via cancellation-aware worker pools.</li>
+</ul></li>
+<li>Risks and mitigations:
+<ul>
+<li>Risk: UI thread starvation during background jobs. Mitigation: lock-free channels + strict producer/consumer queues.</li>
+<li>Risk: inconsistent search mode state between UI and CLI. Mitigation: shared query/search service and schema tests.</li>
+</ul></li>
+</ul>
+<h2 id="milestone-5--v10-release-hardening">Milestone 5 — v1.0 release hardening</h2>
+<ul>
+<li>Dependencies: Milestones 0–4 complete and integrated.</li>
+<li>Duration: 2–3 weeks.</li>
+<li>Outcomes:
+<ul>
+<li>Performance validation targets met (<code>&gt;=1.0 GB/min</code> metadata parse baseline, +2x 4-core throughput vs single-thread).</li>
+<li>Validation matrix executed for Windows/macOS/Linux with x64/arm64 where applicable.</li>
+<li>Fuzz, golden, deterministic, and benchmark tests integrated in CI.</li>
+<li>Release packaging, docs, and usage guide alignment completed.</li>
+</ul></li>
+<li>Done criteria:
+<ul>
+<li>No-crash policy confirmed under malformed fixtures with controlled recovery reporting.</li>
+<li>Full text/indexed/hybrid search functional in CLI and UI with stable result schema.</li>
+<li>Multi-platform release builds complete with documented install/run guidance.</li>
+<li><code>v1.0</code> milestone approved when all mandatory acceptance checks pass.</li>
+</ul></li>
+</ul>
+<h2 id="cross-cutting-risk-register">Cross-cutting risk register</h2>
+<ul>
+<li>No-FFI policy drift
+<ul>
+<li>Mitigation: CI policy job + periodic dependency SBOM review.</li>
+</ul></li>
+<li>Threading regressions
+<ul>
+<li>Mitigation: worker limits and backpressure tests in benchmarks; single-thread fallback validated.</li>
+</ul></li>
+<li>Cross-platform parity gaps
+<ul>
+<li>Mitigation: matrix-first CI and platform-specific bug-fix backlog with explicit owners.</li>
+</ul></li>
+<li>Search correctness under concurrency
+<ul>
+<li>Mitigation: deterministic test vectors for full/indexed/hybrid and randomized mode transition checks.</li>
+</ul></li>
+<li>Performance instability on large corpora
+<ul>
+<li>Mitigation: staged rollout, benchmark gates, and queue memory ceilings.</li>
+</ul></li>
+</ul>
+<h2 id="delivery-flow-and-sequencing">Delivery flow and sequencing</h2>
+<ul>
+<li>Phase 0 unlocks all secure and policy constraints.</li>
+<li>Phase 1 creates the foundation for parse/search correctness.</li>
+<li>Phase 2 introduces search engines without weakening no-FFI.</li>
+<li>Phase 3 adds deterministic export and automation, closing the data-out path.</li>
+<li>Phase 4 ensures investigation UX reaches CLI parity.</li>
+<li>Phase 5 executes final quality gates for production release.</li>
+</ul>
+</main>
+  </div>
+</body>
+</html>

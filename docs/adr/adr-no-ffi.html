@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="../search-index.js"></script>
+  <script defer src="../guide.js"></script>
+  <title>Rust without FFI · pst-pst-pst</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="../index.html"><img src="../icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root="../"><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="../index.html">Overview</a></li>
+<li><a href="../install.html">Install</a></li>
+<li><a href="../usage.html">Command guide</a></li>
+<li><a href="../cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="../simulator.html">CLI simulator</a></li>
+<li><a href="../development.html">Development</a></li>
+<li><a href="../roadmap.html">Roadmap</a></li>
+<li><a href="../specification.html">Design specification</a></li>
+<li><a href="../implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="../execution-log.html">Engineering log</a></li>
+<li><a href="../adr/adr-no-ffi.html" aria-current=page>Rust without FFI</a></li>
+<li><a href="../adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><p class="note"><strong>Design notes.</strong> This page may describe planned features. Use the <a href="../usage.html">command guide</a> for what works now.</p><h1 id="adr-no-ffi-in-core-parsingindexexport-pipeline">ADR: No FFI in core parsing/index/export pipeline</h1>
+<h2 id="status">Status</h2>
+<p>Accepted</p>
+<h2 id="context">Context</h2>
+<p><code>pst-pst-pst</code> is intended to run on Windows, macOS, and Linux with no external runtime requirement beyond the Rust binary.<br />
+The product constraints already define "No FFI" and "Native Rust everywhere", so parser, decoder, index, and export behavior must remain in Rust to keep builds portable, auditable, and deployment-simple.</p>
+<h2 id="decision">Decision</h2>
+<p>We will implement all file ingestion, parsing, indexing, filtering, export, and search logic in pure Rust with no mandatory FFI dependencies in the runtime path.</p>
+<p>Implementation constraints:</p>
+<ul>
+<li>No <code>*-sys</code> crates or direct COM/Outlook/API bindings in default dependency graph.</li>
+<li>No vendored C/C++ parser/index/export binaries required for normal operation.</li>
+<li>Use Rust-native crate alternatives for:
+<ul>
+<li>compression/decompression</li>
+<li>hashing/checksumming</li>
+<li>path, text, and timestamp handling</li>
+<li>indexing/search primitives</li>
+<li>UI and serialization layers</li>
+</ul></li>
+<li>Enforce crate-policy checks in CI so any new PR adding non-pure-Rust dependencies is visible and reviewable.</li>
+</ul>
+<h2 id="alternatives">Alternatives</h2>
+<ul>
+<li>Use a native Outlook/COM or MAPI dependency for parsing and metadata retrieval.</li>
+<li>Wrap existing C/C++ libraries (e.g., libpst/libpff style wrappers) for parse or index work.</li>
+<li>Keep a mixed model where Rust code shells out to external binaries/daemons for parsing tasks.</li>
+</ul>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>Positive:
+<ul>
+<li>Builds stay cross-platform with predictable toolchains.</li>
+<li>Stronger supply-chain control and easier static/security auditing.</li>
+<li>Simpler distribution (single artifact model, no platform-specific runtime DLL/SO shipping).</li>
+</ul></li>
+<li>Trade-offs:
+<ul>
+<li>Some features available in external libraries must be reimplemented or matched via safe Rust equivalents.</li>
+<li>Lower short-term throughput for some formats until native Rust parity is complete.</li>
+<li>Faster rejection path for feature requests that depend on proprietary platform APIs.</li>
+</ul></li>
+</ul>
+<h2 id="validation-plan">Validation Plan</h2>
+<ul>
+<li>Add dependency policy checks (CI):
+<ul>
+<li>fail on newly introduced <code>*-sys</code>/FFI-heavy crates unless explicitly exempted.</li>
+<li>maintain an explicit allowlist for Rust-native alternatives.</li>
+</ul></li>
+<li>Add portability smoke checks that compile and run the core workspace on Linux/macOS/Windows matrix.</li>
+<li>Add parser/export parity tests for representative <code>.pst</code>, <code>.ost</code>, <code>.msg</code> fixtures to ensure no functional dependency on external runtimes.</li>
+<li>Add binary-size/runtime smoke checks to keep deployments free of bundled external runtime prerequisites.</li>
+</ul>
+</main>
+  </div>
+</body>
+</html>

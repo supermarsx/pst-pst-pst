@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="../search-index.js"></script>
+  <script defer src="../guide.js"></script>
+  <title>Search design · pst-pst-pst</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="../index.html"><img src="../icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root="../"><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="../index.html">Overview</a></li>
+<li><a href="../install.html">Install</a></li>
+<li><a href="../usage.html">Command guide</a></li>
+<li><a href="../cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="../simulator.html">CLI simulator</a></li>
+<li><a href="../development.html">Development</a></li>
+<li><a href="../roadmap.html">Roadmap</a></li>
+<li><a href="../specification.html">Design specification</a></li>
+<li><a href="../implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="../execution-log.html">Engineering log</a></li>
+<li><a href="../adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="../adr/adr-search-modes.html" aria-current=page>Search design</a></li></ul></nav>
+    <main id="content"><p class="note"><strong>Design notes.</strong> This page may describe planned features. Use the <a href="../usage.html">command guide</a> for what works now.</p><h1 id="adr-search-mode-strategy-for-query-execution">ADR: Search mode strategy for query execution</h1>
+<h2 id="status">Status</h2>
+<p>Accepted</p>
+<h2 id="context">Context</h2>
+<p>Search over large stores needs to balance correctness, latency, and resource cost:</p>
+<ul>
+<li><code>full</code> scan is correct but slower at scale,</li>
+<li><code>indexed</code> is fast but incomplete when the index is missing/stale,</li>
+<li><code>hybrid</code> can combine speed and correctness guarantees,</li>
+<li>default behavior must stay predictable for users and scripts with one command.</li>
+</ul>
+<p>The spec requires all modes to return the same result schema and track match provenance.</p>
+<h2 id="decision">Decision</h2>
+<p>We will support four modes (<code>full</code>, <code>indexed</code>, <code>hybrid</code>, <code>auto</code>) with a strict <code>index-policy</code> model, implemented in Rust:</p>
+<ul>
+<li><code>full</code>: decode + scan every candidate message content directly; no index required.</li>
+<li><code>indexed</code>: query persisted index only; if no valid index is available, behavior follows policy.</li>
+<li><code>hybrid</code>: get candidate message IDs from index, then verify matches by scanning message content; optionally include non-indexed regions when explicitly enabled.</li>
+<li><code>auto</code>: use <code>indexed</code> when a valid fresh index exists and query coverage allows it; otherwise fall back to <code>full</code> or <code>hybrid</code>.</li>
+<li><code>index-policy</code>: <code>allow</code>, <code>require</code>, <code>build</code>, <code>refresh</code> controls fallback and freshness behavior.</li>
+<li>Every hit includes <code>match_source</code> (<code>full</code>, <code>indexed</code>, <code>hybrid</code>) for transparency.</li>
+</ul>
+<h2 id="alternatives">Alternatives</h2>
+<ul>
+<li>Single-mode implementation (<code>full</code> only) for simplicity.</li>
+<li>Pure indexed-only model with strict failure on missing/stale indexes.</li>
+<li>Always-hybrid model (candidates + verification always) with no explicit mode switch.</li>
+<li>External search engine/service integration outside Rust process boundary.</li>
+</ul>
+<h2 id="consequences">Consequences</h2>
+<ul>
+<li>Positive:
+<ul>
+<li>Users get low-latency paths for common repeated queries.</li>
+<li>Correctness is still achievable without a prebuilt index.</li>
+<li>Deterministic behavior is supported through policy and per-mode result metadata.</li>
+</ul></li>
+<li>Trade-offs:
+<ul>
+<li>Additional complexity in planner logic (<code>auto</code> and policy interactions).</li>
+<li>Hybrid mode requires both index-query and scan pipelines to stay in sync.</li>
+<li>Index lifecycle (freshness, corruption, staleness) adds operational surface area.</li>
+</ul></li>
+</ul>
+<h2 id="validation-plan">Validation Plan</h2>
+<ul>
+<li>Add integration tests for:
+<ul>
+<li><code>full</code> mode correctness baseline.</li>
+<li><code>indexed</code> behavior under fresh, missing, and stale index states.</li>
+<li><code>hybrid</code> candidate coverage + scan verification and <code>match_source</code> labeling.</li>
+<li><code>auto</code> policy transitions across dataset sizes.</li>
+</ul></li>
+<li>Add corpus benchmarks:
+<ul>
+<li>scan-heavy dataset (<code>full</code>) vs indexed repeat query performance (<code>indexed</code>/<code>hybrid</code>).</li>
+<li>correctness checks on repeated runs for same seed (<code>--deterministic</code> parity).</li>
+</ul></li>
+<li>Add regression tests for <code>include-unindexed</code> and strict policy failure paths.</li>
+</ul>
+</main>
+  </div>
+</body>
+</html>

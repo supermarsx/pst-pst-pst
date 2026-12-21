@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="search-index.js"></script>
+  <script defer src="guide.js"></script>
+  <title>Install · pst-pst-pst</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="index.html"><img src="icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root=""><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="index.html">Overview</a></li>
+<li><a href="install.html" aria-current=page>Install</a></li>
+<li><a href="usage.html">Command guide</a></li>
+<li><a href="cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="simulator.html">CLI simulator</a></li>
+<li><a href="development.html">Development</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="specification.html">Design specification</a></li>
+<li><a href="implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="execution-log.html">Engineering log</a></li>
+<li><a href="adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><h1 id="install-pst-pst-pst">Install pst-pst-pst</h1>
+<p>Open <a href="https://github.com/supermarsx/pst-pst-pst/releases">GitHub Releases</a> and choose an asset that matches both your system and CPU (x64 or ARM64). Not every format is available for older versions.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Platform</th>
+<th>Installer or runnable package</th>
+<th>Portable archive</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Windows</td>
+<td>Setup EXE or MSI</td>
+<td>ZIP</td>
+</tr>
+<tr class="even">
+<td>Linux</td>
+<td>AppImage or DEB</td>
+<td>TAR.GZ</td>
+</tr>
+<tr class="odd">
+<td>macOS</td>
+<td>Portable archive only</td>
+<td>TAR.GZ</td>
+</tr>
+</tbody>
+</table>
+<p>Compare the download's SHA-256 with the entry in the same release's <code>SHA256SUMS.txt</code>.</p>
+<p>On Windows, verify with <code>Get-FileHash .\your-download.zip -Algorithm SHA256</code>. On Linux use <code>sha256sum your-download.tar.gz</code>; on macOS use <code>shasum -a 256 your-download.tar.gz</code>. Substitute the actual download filename.</p>
+<h2 id="windows">Windows</h2>
+<p>Choose the Setup EXE for an interactive installer or the MSI for Windows Installer. Both install for your user, without changing PATH. If Windows warns that the file is unsigned, check the hash and make sure it came from the official release.</p>
+<p>Open PowerShell and run the executable from its install folder:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Setup EXE</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="op">&amp;</span> <span class="st">&quot;</span><span class="va">$env</span><span class="op">:</span><span class="va">LOCALAPPDATA</span><span class="st">\pst-pst-pst-setup\pst-pst-pst.exe&quot;</span> <span class="op">--</span>help</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># MSI</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="op">&amp;</span> <span class="st">&quot;</span><span class="va">$env</span><span class="op">:</span><span class="va">LOCALAPPDATA</span><span class="st">\pst-pst-pst-msi\pst-pst-pst.exe&quot;</span> <span class="op">--</span>help</span></code></pre></div>
+<p>Choose one installer, not both. Uninstall it from <strong>Settings → Apps → Installed apps</strong>. For the portable ZIP, extract it and run <code>.\pst-pst-pst.exe --help</code> in the extracted folder.</p>
+<h2 id="linux">Linux</h2>
+<p>For a compatible Debian or Ubuntu system, run <code>sudo apt install ./your-download.deb</code>, then <code>pst-pst-pst --help</code>. Remove it with <code>sudo apt remove pst-pst-pst</code>.</p>
+<p>The AppImage is a terminal executable, not an installer. Run <code>chmod +x your-download.AppImage</code>, then <code>./your-download.AppImage --help</code>. If FUSE is unavailable, try <code>APPIMAGE_EXTRACT_AND_RUN=1 ./your-download.AppImage --help</code>. Both packages require a compatible system glibc. The DEB declares its minimum version.</p>
+<p>For a portable TAR.GZ, extract the archive and run <code>./pst-pst-pst --help</code>.</p>
+<h2 id="macos">macOS</h2>
+<p>Extract the native TAR.GZ and run <code>./pst-pst-pst --help</code> from a terminal. The archive is not an installer or a signed app bundle.</p>
+<h2 id="build-from-source">Build from source</h2>
+<p>From a trusted checkout, install using Rust and Cargo instead:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> install <span class="at">--locked</span> <span class="at">--path</span> crates/cli <span class="at">--bin</span> pst-pst-pst</span></code></pre></div>
+<p>See the <a href="usage.html">usage guide</a> for your first scan.</p>
+</main>
+  </div>
+</body>
+</html>

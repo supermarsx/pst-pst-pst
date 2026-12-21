@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="search-index.js"></script>
+  <script defer src="guide.js"></script>
+  <title>CLI simulator · pst-pst-pst</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <a class="brand" href="index.html"><img src="icon.svg" width="36" height="36" alt="">pst-pst-pst</a>
+    <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
+  </header>
+  <div class="layout">
+    <nav aria-label="Documentation" data-root=""><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul><li><a href="index.html">Overview</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="usage.html">Command guide</a></li>
+<li><a href="cheat-sheet.html">Cheat sheet</a></li>
+<li><a href="simulator.html" aria-current=page>CLI simulator</a></li>
+<li><a href="development.html">Development</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="specification.html">Design specification</a></li>
+<li><a href="implementation-checklist.html">Implementation checklist</a></li>
+<li><a href="execution-log.html">Engineering log</a></li>
+<li><a href="adr/adr-no-ffi.html">Rust without FFI</a></li>
+<li><a href="adr/adr-search-modes.html">Search design</a></li></ul></nav>
+    <main id="content"><h1 id="cli-simulator">CLI simulator</h1>
+<p>Explore a fictional archive named <code>archive.pst</code> without installing the CLI. Choose a task, edit its arguments, then run it. Start with <strong>List messages</strong> to find an ID. <strong>Extract</strong> previews one JSON object; <strong>Export</strong> previews JSON Lines. Output names are reserved only in this tab until reset or reload. No real files are read, uploaded, created or changed.</p>
+<p>The simulator teaches the six common actions, not every CLI option. For real archives use the <a href="usage.html">command guide</a> or <a href="cheat-sheet.html">cheat sheet</a>.</p>
+<noscript>Enable JavaScript for the interactive demo, or use the cheat sheet above.</noscript>
+<section id="lab" hidden aria-label="Fictional mailbox terminal">
+<label for="task">Example task</label><select id="task"></select>
+<form id="terminal"><label for="command">Simulated command</label><input id="command" spellcheck="false" autocomplete="off" maxlength="512">
+<button>Run example</button> <button type="button" id="reset">Reset demo</button></form>
+<pre id="output" aria-live="polite"></pre></section>
+</main>
+  </div>
+</body>
+</html>
