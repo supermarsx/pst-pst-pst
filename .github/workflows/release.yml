@@ -93,7 +93,7 @@ jobs:
             test "$code" -eq 2
           fi
           gh release create "$TAG" release-dist/pst-pst-pst-v* release-dist/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --prerelease \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft \
             --title "PST PST PST $TAG" \
             --notes "Read-only Unicode Outlook PST browsing, text search, and JSON exports. OST, MSG, archive repair and attachment extraction are not supported. Includes portable archives, Windows MSI and Setup EXE, and Linux AppImage and DEB for x64 and ARM64. Native packages were tested against a real PST fixture in CI run $CI_RUN_ID."
           head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
@@ -102,4 +102,4 @@ jobs:
             gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
             exit 0
           fi
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false
