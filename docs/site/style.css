@@ -49,3 +49,11 @@ figcaption { margin-top: .5rem; color: var(--muted); font-size: .9rem; }
   nav ul { display: flex; flex-wrap: wrap; }
 }
 .note { background: var(--mark); padding: .65rem .85rem; border-radius: .35rem; }
+
+#searchbox { margin-bottom: 1rem; }
+#searchbox label, #lab label { display: block; font-weight: 650; }
+#query, #command, #task, #lab button { font: inherit; padding: .45rem; }
+#query, #command { width: 100%; }
+#command { font-family: monospace; }
+#lab button { margin: .5rem 0; cursor: pointer; }
+#results { display: block; max-height: 45vh; overflow-y: auto; }

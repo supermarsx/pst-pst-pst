@@ -1,6 +1,8 @@
 """Build the static GitHub Pages guide. Requires Python 3 and pandoc."""
 
 import argparse
+import json
+from html.parser import HTMLParser
 from html import escape
 from pathlib import Path
 import re
@@ -14,6 +16,7 @@ PAGES = {
     "install": ("Install", DOCS / "install.md"),
     "usage": ("Command guide", DOCS / "usage.md"),
     "cheat-sheet": ("Cheat sheet", DOCS / "cheat-sheet.md"),
+    "simulator": ("CLI simulator", DOCS / "simulator.md"),
     "development": ("Development", DOCS / "development.md"),
     "roadmap": ("Roadmap", DOCS / "roadmap.md"),
     "specification": ("Design specification", ROOT / "spec.md"),
@@ -24,11 +27,38 @@ PAGES = {
 }
 
 
+class Sections(HTMLParser):
+    """Use Pandoc's actual anchors, not a second slug algorithm."""
+    def __init__(self, title, route):
+        super().__init__()
+        self.title, self.route = title, route
+        self.rows = [[title, route + ".html", ""]]
+        self.heading = False
+
+    def handle_starttag(self, tag, attrs):
+        if re.fullmatch("h[1-6]", tag):
+            anchor = dict(attrs).get("id")
+            self.rows.append(["", self.route + ".html" + ("#" + anchor if anchor else ""), ""])
+            self.heading = True
+
+    def handle_endtag(self, tag):
+        if re.fullmatch("h[1-6]", tag):
+            self.heading = False
+        self.rows[-1][2] += " "
+
+    def handle_data(self, data):
+        if self.heading:
+            self.rows[-1][0] += data
+        self.rows[-1][2] += data
+
+
 def render(output):
     output.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(DOCS / "site/style.css", output / "style.css")
     shutil.copyfile(ROOT / "assets/pst-pst-pst.svg", output / "icon.svg")
     shutil.copytree(DOCS / "site/images", output / "site/images", dirs_exist_ok=True)
+    index = []
+    shutil.copyfile(DOCS / "site/guide.js", output / "guide.js")
     for route, (title, source) in PAGES.items():
         relative = "../" * route.count("/")
         body = subprocess.run(
@@ -65,6 +95,13 @@ def render(output):
                      'python3 -m http.server 8000 --directory _site</code></pre>'
                      '<p>Open <a href="http://localhost:8000/">localhost:8000</a>. '
                      'Do not commit the generated site.</p>')
+        sections = Sections(title, route)
+        sections.feed(body)
+        for label, url, content in sections.rows:
+            if content.strip():
+                index.append([title, label.strip(), url, " ".join(content.split())])
+        if route == "simulator":
+            body += (DOCS / "site/simulator.html").read_text(encoding="utf-8")
         nav = "\n".join(
             f'<li><a href="{relative}{page}.html"'
             f'{" aria-current=page" if route == page else ""}>{escape(label)}</a></li>'
@@ -77,6 +114,8 @@ def render(output):
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script defer src="{relative}search-index.js"></script>
+  <script defer src="{relative}guide.js"></script>
   <title>{escape(title)} · pst-pst-pst</title>
   <link rel="icon" href="{relative}icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{relative}style.css">
@@ -88,12 +127,17 @@ def render(output):
     <a href="https://github.com/supermarsx/pst-pst-pst">GitHub</a>
   </header>
   <div class="layout">
-    <nav aria-label="Documentation"><ul>{nav}</ul></nav>
+    <nav aria-label="Documentation" data-root="{relative}"><div id="searchbox" hidden>
+      <label for="query">Search the docs</label><input id="query" type="search" autocomplete="off">
+      <small id="status" role="status"></small><ul id="results"></ul></div><ul>{nav}</ul></nav>
     <main id="content">{body}</main>
   </div>
 </body>
 </html>
 """, encoding="utf-8")
+
+
+    (output / "search-index.js").write_text("window.docSections=" + json.dumps(index) + ";", encoding="utf-8")
 
 
 if __name__ == "__main__":
