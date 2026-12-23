@@ -1,5 +1,7 @@
 # Install pst-pst-pst
 
+Versions v0.1.0 and v0.1.1 are preview releases. If GitHub lists no stable release, the downloadable packages are previews, not stable builds. Try them on a copy of a closed PST or on a known-good snapshot.
+
 Open [GitHub Releases](https://github.com/supermarsx/pst-pst-pst/releases) and choose an asset that matches both your system and CPU (x64 or ARM64). Not every format is available for older versions.
 
 | Platform | Installer or runnable package | Portable archive |
