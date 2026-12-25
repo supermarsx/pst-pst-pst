@@ -89,6 +89,66 @@ def cli_help_is_valid(text):
     return re.search(usage, text, re.MULTILINE | re.IGNORECASE) is not None and "Commands:" in text
 
 
+def smoke_populated_archive(binary, temp_dir):
+    """Exercise the packaged CLI against a disposable, independently generated PST."""
+    fixtures = ROOT / "crates" / "cli" / "tests" / "fixtures"
+    raw = gzip.decompress((fixtures / "populated.pst.gz").read_bytes())
+    source = temp_dir / "invented mail.pst"
+    source.write_bytes(raw)
+    cases = json.loads((fixtures / "populated-input.json").read_text(encoding="utf-8"))
+
+    def run(*args, check=True):
+        return subprocess.run(
+            [binary, *args], check=check, capture_output=True, timeout=30
+        )
+
+    def rows(*args):
+        return [json.loads(row) for row in run(*args).stdout.splitlines()]
+
+    folder_paths = {row["path"] for row in rows("folders", source)}
+    expected_folders = {"/", "/Inbox", "/Projetos", "/Projetos/2027", "/Deleted Items"}
+    if folder_paths != expected_folders:
+        raise ValueError(f"Unexpected folders in populated PST: {folder_paths}")
+    query = "PSTRELEASECASE"
+    hits = rows("search", source, "--query", query)
+    expected_hits = {
+        ("/" + case["folder"], case["subject"])
+        for case in cases if query.lower() in case["body"].lower()
+    }
+    if len(hits) != len(expected_hits) or {
+        (row["folder"], row["subject"]) for row in hits
+    } != expected_hits:
+        raise ValueError(f"Unexpected global search results: {hits}")
+
+    inbox = rows("search", source, "--query", query, "--folder", "/Inbox")
+    if len(inbox) != 1 or inbox[0]["subject"] != cases[0]["subject"]:
+        raise ValueError(f"Unexpected scoped search results: {inbox}")
+    expected_message = {
+        **inbox[0], "folder": "/Inbox", "body": cases[0]["body"],
+        "sender": "sender@example.invalid",
+    }
+    extracted = temp_dir / "message.json"
+    exported = temp_dir / "messages.jsonl"
+    extract_args = ("extract", source, "--message-id", str(inbox[0]["id"]))
+    export_args = ("export", source, "--query", query, "--folder", "/Inbox")
+    run(*extract_args, "--out", extracted)
+    run(*export_args, "--out", exported)
+    if json.loads(extracted.read_bytes()) != expected_message:
+        raise ValueError("Extract did not preserve the synthetic message")
+    if [json.loads(row) for row in exported.read_bytes().splitlines()] != [expected_message]:
+        raise ValueError("Export did not preserve the filtered synthetic message")
+
+    for args, path in ((extract_args, extracted), (export_args, exported), (export_args, source)):
+        previous = path.read_bytes()
+        if run(*args, "--out", path, check=False).returncode == 0:
+            raise ValueError(f"Archived CLI agreed to overwrite an existing file: {path.name}")
+        if path.read_bytes() != previous:
+            raise ValueError(f"Archived CLI changed an existing file: {path.name}")
+    if source.read_bytes() != raw:
+        raise ValueError("Archived CLI changed the populated PST")
+    print("Populated PST search, extract, export, and overwrite checks passed")
+
+
 def build_archive(target):
     facts = subprocess.check_output(["rustc", "+stable", "-vV"], text=True)
     if f"host: {target}" not in facts.splitlines():
@@ -131,6 +191,7 @@ def build_archive(target):
             raise ValueError("Archived binary did not find the fixture's Deleted Items folder")
         if hashlib.sha256(fixture.read_bytes()).digest() != snapshot:
             raise ValueError("Archived binary changed the source PST bytes")
+        smoke_populated_archive(unpacked, Path(temp_dir))
         print(actual.strip(), archive.name)
 
 
